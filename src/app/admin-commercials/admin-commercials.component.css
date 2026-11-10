@@ -1,0 +1,324 @@
+:host {
+  display: block;
+  margin-top: 40px;
+}
+
+.ads {
+  border: 1px solid #e3ded0;
+  border-radius: 14px;
+  background: #fbfaf6;
+  padding: 24px;
+}
+
+.ads-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 16px;
+}
+
+.ads-head h3 {
+  margin: 0 0 6px;
+  font-family: Georgia, serif;
+  font-weight: 400;
+  font-size: 26px;
+  color: var(--color-primary);
+}
+
+.ads-head p {
+  margin: 0;
+  max-width: 620px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.ads-facts {
+  display: flex;
+  gap: 18px;
+  margin: 0;
+}
+
+.ads-facts div {
+  text-align: right;
+}
+
+.ads-facts dt {
+  font-size: 10px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #8a8d84;
+}
+
+.ads-facts dd {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: bold;
+  color: var(--color-text);
+}
+
+.ads-muted {
+  color: #8a8d84;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ads-note {
+  margin: 0 0 12px;
+  max-width: 760px;
+}
+
+.ads-notice {
+  border: 1px solid #e0cf9a;
+  background: #fbf3dc;
+  border-radius: 9px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.ads-error {
+  color: #a3352a;
+  font-size: 13px;
+}
+
+.ads-filter,
+.ads-make input:not([type='checkbox']) {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #d8d2c3;
+  border-radius: 8px;
+  background: #fff;
+  padding: 9px 12px;
+  font: inherit;
+  font-size: 13px;
+}
+
+.ads-filter {
+  max-width: 320px;
+  margin-bottom: 12px;
+}
+
+.ads-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.ads-row {
+  border: 1px solid #e3ded0;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.ads-row-open {
+  border-color: var(--color-primary);
+}
+
+.ads-summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+}
+
+.ads-summary img {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 6px;
+  flex: none;
+}
+
+.ads-title {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ads-title a {
+  color: var(--color-text);
+  font-size: 14px;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ads-title a:hover {
+  text-decoration: underline;
+}
+
+.ads-price {
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.ads-status {
+  font-size: 12px;
+  color: #6f736a;
+}
+
+.ads-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+  background: #cfcabd;
+}
+
+.ads-dot-ready {
+  background: #3b8a52;
+}
+
+.ads-dot-failed {
+  background: #c0473a;
+}
+
+.ads-dot-busy {
+  background: #d9a32e;
+  animation: ads-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes ads-pulse {
+  50% { opacity: 0.3; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ads-dot-busy { animation: none; }
+}
+
+.ads-toggle,
+.ads-secondary {
+  border: 1px solid var(--color-primary);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-primary);
+  padding: 9px 14px;
+  font-size: 10px;
+  font-weight: bold;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  flex: none;
+}
+
+.ads-primary {
+  border: 0;
+  border-radius: 9px;
+  background: var(--color-primary);
+  color: #fff;
+  padding: 11px 16px;
+  font-size: 10px;
+  font-weight: bold;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  justify-self: start;
+}
+
+.ads-primary:disabled,
+.ads-secondary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ads-detail {
+  border-top: 1px solid #eee9dd;
+  padding: 16px 12px;
+  display: grid;
+  gap: 16px;
+}
+
+.ads-videos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.ads-videos figure {
+  margin: 0;
+}
+
+.ads-videos video {
+  display: block;
+  background: #111;
+  border-radius: 8px;
+}
+
+/* Sized on the figure: a percentage width on the video alone can't resolve
+   inside a shrink-to-fit flex item, which pushed the vertical cut to a new row. */
+.ads-video-landscape {
+  width: min(480px, 100%);
+}
+
+.ads-video-vertical {
+  width: 150px;
+}
+
+.ads-videos video {
+  width: 100%;
+}
+
+.ads-video-landscape video {
+  aspect-ratio: 16 / 9;
+}
+
+.ads-video-vertical video {
+  aspect-ratio: 9 / 16;
+}
+
+.ads-videos figcaption {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #6f736a;
+}
+
+.ads-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.ads-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ads-make {
+  display: grid;
+  gap: 10px;
+  max-width: 560px;
+  padding-top: 4px;
+}
+
+.ads-make b {
+  font-size: 10px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.ads-formats {
+  display: flex;
+  gap: 18px;
+}
+
+@media (max-width: 600px) {
+  .ads {
+    padding: 16px;
+  }
+
+  .ads-facts div {
+    text-align: left;
+  }
+}

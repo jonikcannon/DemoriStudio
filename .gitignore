@@ -39,6 +39,9 @@ storage/bookings/
 # Etsy OAuth tokens (server/etsy-seller.js) -- per-environment credentials.
 storage/etsy/
 
+# Generated commercial videos and their job state (server/commercials.js).
+storage/commercials/
+
 # descriptions.json is NOT unignored here, deliberately. On the server
 # storage/ is a symlink to /var/www/demori/data/storage so live data survives
 # redeploys, and git refuses to pull a tracked file in through that symlink --

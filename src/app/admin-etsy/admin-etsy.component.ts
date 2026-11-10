@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { getApiBaseUrl } from '../media-url';
+import { AdminCommercialsComponent } from '../admin-commercials/admin-commercials.component';
 
 export const PENDING_DESIGN_KEY = 'demori_makerworld_pending';
 
@@ -79,7 +80,7 @@ const COLOR_SWATCHES: Record<string, string> = {
 @Component({
   selector: 'app-admin-etsy',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, AdminCommercialsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './admin-etsy.component.html',
   styleUrl: './admin-etsy.component.css'

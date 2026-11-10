@@ -58,7 +58,9 @@
       <p class="home-project-kind">3D prints · Etsy</p>
       <div class="home-project-prints">
         <a *ngFor="let listing of etsyListings" [href]="listing.url" target="_blank" rel="noreferrer">
-          <img [src]="listing.image" [alt]="listing.imageAlt" loading="lazy">
+          <video *ngIf="listing.video; else homePhoto" [src]="listing.video" [poster]="listing.image" autoplay muted loop playsinline preload="metadata"
+                 [attr.aria-label]="listing.imageAlt"></video>
+          <ng-template #homePhoto><img [src]="listing.image" [alt]="listing.imageAlt" loading="lazy"></ng-template>
           <span>{{ listing.title }}</span>
           <b>{{ formatPrice(listing) }}</b>
         </a>

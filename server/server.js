@@ -46,6 +46,7 @@ const etsy = require('./etsy');
 const etsySeller = require('./etsy-seller');
 const makerworld = require('./makerworld');
 const printRequests = require('./print-requests');
+const commercials = require('./commercials');
 orderStore.ensureStore();
 bookingStore.ensureStore();
 
@@ -1020,7 +1021,9 @@ app.get('/api/content', (req, res) => {
 app.get('/api/etsy/listings', async (req, res) => {
   if (!etsy.isConfigured()) return res.json({ listings: [] });
   try {
-    const listings = await etsy.getListings();
+    // Listings with a commercial switched on play its muted clip on the site.
+    const videos = commercials.siteVideos();
+    const listings = (await etsy.getListings()).map(listing => videos[listing.id] ? { ...listing, video: videos[listing.id] } : listing);
     res.set('Cache-Control', 'public, max-age=300');
     res.json({ listings });
   } catch (error) {
@@ -1123,6 +1126,54 @@ app.post('/api/admin/makerworld/import-design', auth, async (req, res) => {
     console.error('MakerWorld bookmark import failed.', error.message || error);
     res.status(500).json({ error: 'Could not import that model.' });
   }
+});
+
+// --- Etsy commercials (admin). See commercials.js. ---
+function sendCommercialError(res, error) {
+  if (error instanceof commercials.CommercialInputError) return res.status(400).json({ error: error.message });
+  sendEtsyError(res, error);
+}
+
+app.get('/api/admin/commercials', auth, async (req, res) => {
+  try {
+    res.json(await commercials.overview());
+  } catch (error) {
+    sendCommercialError(res, error);
+  }
+});
+
+// Starts a paid generation; it runs in the background and the admin polls the list.
+app.post('/api/admin/commercials/:listingId/generate', auth, (req, res) => {
+  try {
+    res.status(202).json(commercials.start(req.params.listingId, req.body || {}));
+  } catch (error) {
+    sendCommercialError(res, error);
+  }
+});
+
+app.post('/api/admin/commercials/:listingId/etsy', auth, async (req, res) => {
+  try {
+    res.json(await commercials.attachToEtsy(req.params.listingId));
+  } catch (error) {
+    sendCommercialError(res, error);
+  }
+});
+
+app.post('/api/admin/commercials/:listingId/site', auth, (req, res) => {
+  try {
+    res.json(commercials.setShowOnSite(req.params.listingId, req.body?.show === true));
+  } catch (error) {
+    sendCommercialError(res, error);
+  }
+});
+
+// Commercial videos, when they aren't on the R2 CDN. They are marketing
+// material meant to be public, so no sign-in is needed to play them.
+app.get('/api/commercial-videos/:listingId/:name', (req, res) => {
+  const file = commercials.videoFile(req.params.listingId, req.params.name);
+  if (!file) return res.status(404).end();
+  res.set('Cache-Control', 'public, max-age=31536000, immutable');
+  res.sendFile(file);
 });
 
 app.post('/api/admin/etsy/listings', auth, async (req, res) => {

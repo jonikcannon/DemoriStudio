@@ -349,6 +349,37 @@ const commands = {
     };
   },
 
+  // Admin > Etsy > Commercials panel. Needs ADMIN_TOKEN: a JWT signed with
+  // the local JWT_SECRET (issuer demori-api, audience demori-admin), since the
+  // local .env normally has no admin password hash to sign in with.
+  async commercials(s) {
+    if (!process.env.ADMIN_TOKEN) throw new Error('set ADMIN_TOKEN to a locally signed admin JWT');
+    await s.send('Page.navigate', { url: APP });
+    await sleep(3000);
+    await s.eval(`sessionStorage.setItem('demori_admin_token', ${JSON.stringify(process.env.ADMIN_TOKEN)}); sessionStorage.setItem('demori_admin_provider', 'password'); location.reload()`);
+    await sleep(6000);
+    await s.eval(`[...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Admin')?.click()`);
+    await sleep(3000);
+    await s.eval(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Etsy')?.click()`);
+    await sleep(12000);
+    const state = await s.eval(`
+      (() => {
+        const panel = document.querySelector('app-admin-commercials');
+        if (!panel) return { present: false, etsy: document.querySelector('app-admin-etsy')?.innerText.slice(0, 300) || null };
+        const rows = panel.querySelectorAll('.ads-row');
+        // Open the first listing that has a commercial, to show its previews.
+        const ready = [...rows].find(r => r.querySelector('.ads-toggle')?.textContent.trim() === 'View');
+        ready?.querySelector('.ads-toggle')?.click();
+        return { present: true, rows: rows.length, notice: panel.querySelector('.ads-notice')?.textContent.trim() || null,
+                 facts: panel.querySelector('.ads-facts')?.innerText.replace(/\\s+/g, ' ') || null, openedReady: Boolean(ready) };
+      })()
+    `);
+    await sleep(2500);
+    await s.eval(`(document.querySelector('.ads-row-open') || document.querySelector('app-admin-commercials'))?.scrollIntoView()`);
+    await sleep(800);
+    return { state, screenshot: await s.shot('commercials'), consoleErrors: s.consoleErrors, failedRequests: s.failed };
+  },
+
   // No browser needed: HEAD every manifest entry. This is what catches a
   // rename that moved the file but not the reference.
   async urls() {

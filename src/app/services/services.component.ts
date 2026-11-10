@@ -40,6 +40,8 @@ export type EtsyListing = {
   url: string;
   image: string;
   imageAlt: string;
+  // A muted commercial clip that plays in place of the photo (commercials.js).
+  video?: string;
 };
 
 // Shared across component instances: the Services page is re-created each
