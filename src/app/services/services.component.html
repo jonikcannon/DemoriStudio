@@ -75,9 +75,7 @@
       </div>
       <div class="etsy-listings" *ngIf="showsEtsyListings(service)">
         <a class="etsy-listing" *ngFor="let listing of etsyListings" [href]="listing.url" target="_blank" rel="noreferrer">
-          <video *ngIf="listing.video; else listingPhoto" [src]="listing.video" [poster]="listing.image" autoplay muted loop playsinline preload="metadata"
-                 [attr.aria-label]="listing.imageAlt"></video>
-          <ng-template #listingPhoto><img [src]="listing.image" [alt]="listing.imageAlt" loading="lazy"></ng-template>
+          <img [src]="listing.image" [alt]="listing.imageAlt" loading="lazy">
           <span class="etsy-listing-title">{{ listing.title }}</span>
           <span class="etsy-listing-price">{{ formatEtsyPrice(listing) }}</span>
         </a>

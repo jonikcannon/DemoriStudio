@@ -608,41 +608,6 @@ async function createListing(input) {
   return result;
 }
 
-// How many colors buyers can pick from on a listing (its "Primary color"
-// options), for the commercial's end card. 0 when it has no color choice.
-async function listingColorCount(listingId) {
-  const inventory = await sellerRequest('GET', `/listings/${listingId}/inventory`);
-  const colors = new Set();
-  for (const product of inventory.products || []) {
-    if (product.is_deleted || !(product.offerings || []).some(offering => offering.is_enabled && !offering.is_deleted)) continue;
-    for (const property of product.property_values || []) {
-      if (property.property_id === COLOR_PROPERTY_ID) for (const value of property.values || []) colors.add(value);
-    }
-  }
-  return colors.size;
-}
-
-// Uploads a video to a listing. `replaceVideoId` is a video this app attached
-// earlier; it is removed first so the listing doesn't collect old versions
-// (a 404 just means someone already removed it on Etsy).
-async function uploadListingVideo(listingId, buffer, name, replaceVideoId) {
-  const { id: shopId } = await etsy.getShop();
-  if (replaceVideoId) {
-    try {
-      await sellerRequest('DELETE', `/shops/${shopId}/listings/${listingId}/videos/${replaceVideoId}`);
-    } catch (error) {
-      if (!(error instanceof EtsyApiError && error.status === 404)) throw error;
-    }
-  }
-  const upload = new FormData();
-  upload.set('video', new Blob([buffer], { type: 'video/mp4' }), name);
-  upload.set('name', name);
-  const video = await sellerRequest('POST', `/shops/${shopId}/listings/${listingId}/videos`, upload);
-  etsy.clearCache();
-  return { videoId: video.video_id, state: video.video_state || 'active' };
-}
-
 module.exports = {
-  EtsyNotConnectedError, ListingInputError, EtsyApiError, status, startConnect, finishConnect, disconnect, options, searchCategories, guessCategories, createListing,
-  listingColorCount, uploadListingVideo
+  EtsyNotConnectedError, ListingInputError, EtsyApiError, status, startConnect, finishConnect, disconnect, options, searchCategories, guessCategories, createListing
 };

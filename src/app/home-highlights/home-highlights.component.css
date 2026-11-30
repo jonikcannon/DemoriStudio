@@ -236,8 +236,7 @@ h2 {
   line-height: 1.35;
 }
 
-.home-project-prints img,
-.home-project-prints video {
+.home-project-prints img {
   display: block;
   width: 100%;
   aspect-ratio: 1;

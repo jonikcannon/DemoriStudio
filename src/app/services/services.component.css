@@ -414,8 +414,7 @@
 }
 
 /* Beats the generic `.service-media img` sizing, which is for one full-panel image. */
-.service-media .etsy-listing img,
-.service-media .etsy-listing video {
+.service-media .etsy-listing img {
   width: 100%;
   height: auto;
   aspect-ratio: 1;
