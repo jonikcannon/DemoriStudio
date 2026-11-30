@@ -143,6 +143,9 @@ async function connect() {
   await s.send('Runtime.enable');
   await s.send('Network.enable');
   await s.send('Page.enable');
+  // The Chrome profile persists between runs; without this a check against
+  // the live site right after a deploy can load the previous build from cache.
+  await s.send('Network.setCacheDisabled', { cacheDisabled: true });
   return s;
 }
 
