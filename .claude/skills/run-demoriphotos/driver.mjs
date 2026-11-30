@@ -385,8 +385,14 @@ const commands = {
 
   // Services > 3D Printing: how many Etsy listings render, and how many are
   // actually visible without scrolling inside the grid.
+  // With ADMIN_TOKEN set (a locally signed admin JWT), also presses the
+  // admin-only "Refresh from Etsy" button and reports what it said.
   async prints(s) {
     await s.send('Page.navigate', { url: APP });
+    await sleep(3000);
+    await s.eval(process.env.ADMIN_TOKEN
+      ? `sessionStorage.setItem('demori_admin_token', ${JSON.stringify(process.env.ADMIN_TOKEN)}); location.reload()`
+      : `sessionStorage.removeItem('demori_admin_token'); location.reload()`);
     await sleep(6000);
     await s.eval(`[...document.querySelectorAll('nav a, a, button')].find(e => e.textContent.trim() === 'Services')?.click()`);
     await sleep(4000);
@@ -400,11 +406,20 @@ const commands = {
         const cards = [...grid.querySelectorAll('.etsy-listing')];
         const visible = cards.filter(c => { const r = c.getBoundingClientRect(); return r.top >= box.top && r.bottom <= box.bottom; });
         grid.scrollIntoView();
-        return { grid: true, rendered: cards.length, fullyVisible: visible.length, gridHeight: Math.round(box.height), scrollHeight: grid.scrollHeight };
+        return { grid: true, rendered: cards.length, fullyVisible: visible.length, gridHeight: Math.round(box.height), scrollHeight: grid.scrollHeight,
+                 refreshButton: Boolean(document.querySelector('.etsy-refresh button')), status: document.querySelector('.etsy-refresh span')?.textContent.trim() || null };
       })()
     `);
+    let refresh = null;
+    if (stats.refreshButton) {
+      await s.eval(`document.querySelector('.etsy-refresh button').click()`);
+      await sleep(15000);
+      refresh = await s.eval(`({ message: document.querySelector('.etsy-refresh span')?.textContent.trim(), button: document.querySelector('.etsy-refresh button')?.textContent.trim(), cards: document.querySelectorAll('.etsy-listing').length })`);
+    }
+    // Pulled clear of the site's fixed header, which covers the top of the viewport.
+    await s.eval(`(() => { const head = document.querySelector('.etsy-listings-head'); if (head) window.scrollTo(0, head.getBoundingClientRect().top + window.scrollY - 400); })()`);
     await sleep(800);
-    return { stats, screenshot: await s.shot('prints'), consoleErrors: s.consoleErrors, failedRequests: s.failed };
+    return { stats, refresh, screenshot: await s.shot('prints'), consoleErrors: s.consoleErrors, failedRequests: s.failed };
   },
 
   // No browser needed: HEAD every manifest entry. This is what catches a

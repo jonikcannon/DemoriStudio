@@ -1025,7 +1025,7 @@ app.get('/api/etsy/listings', async (req, res) => {
     const videos = commercials.siteVideos();
     const listings = (await etsy.getListings()).map(listing => videos[listing.id] ? { ...listing, video: videos[listing.id] } : listing);
     res.set('Cache-Control', 'public, max-age=300');
-    res.json({ listings });
+    res.json({ listings, fetchedAt: etsy.lastFetchedAt() });
   } catch (error) {
     console.error('Etsy listings unavailable.', error.message || error);
     res.status(502).json({ error: 'Etsy listings are unavailable right now.', listings: [] });
@@ -1043,6 +1043,20 @@ function sendEtsyError(res, error) {
   const rejected = error instanceof etsySeller.EtsyApiError && error.status >= 400 && error.status < 500;
   return res.status(rejected ? 422 : 502).json({ error: error.message || 'Etsy request failed.' });
 }
+
+// Re-pulls the shop's listings from Etsy now instead of waiting out the
+// 30-minute cache. Admin-only so visitors can't spend the Etsy rate limit.
+app.post('/api/admin/etsy/refresh', auth, async (req, res) => {
+  if (!etsy.isConfigured()) return res.status(400).json({ error: 'Etsy is not configured on the server.' });
+  try {
+    const { listings, fetchedAt } = await etsy.refreshListings();
+    res.json({ count: listings.length, fetchedAt });
+  } catch (error) {
+    console.error('Etsy refresh failed.', error.message || error);
+    // 503, not 502: Cloudflare replaces a 502 with its own error page.
+    res.status(503).json({ error: 'Etsy did not answer. The current listings are still showing; try again in a minute.' });
+  }
+});
 
 app.get('/api/admin/etsy/status', auth, (req, res) => {
   res.json(etsySeller.status());

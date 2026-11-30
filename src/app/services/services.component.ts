@@ -46,7 +46,8 @@ export type EtsyListing = {
 
 // Shared across component instances: the Services page is re-created each
 // time it's opened, and the listings only change when the shop does.
-let etsyListingsRequest: Promise<EtsyListing[]> | null = null;
+type EtsyListingsResponse = { listings: EtsyListing[]; fetchedAt: number | null };
+let etsyListingsRequest: Promise<EtsyListingsResponse> | null = null;
 
 // One stacked <video> in the aerial crossfade. A new clip stays transparent
 // until its first frame has loaded, so the previous clip keeps playing behind
@@ -84,6 +85,9 @@ export class ServicesComponent implements OnChanges, OnDestroy {
   constructor(private readonly changeDetector: ChangeDetectorRef) {}
 
   etsyListings: EtsyListing[] = [];
+  etsyFetchedAt: number | null = null;
+  etsyRefreshing = false;
+  etsyRefreshMessage = '';
 
   ngOnChanges(changes: SimpleChanges) {
     if (changes['services'] && this.services.some(service => service.etsyListings)) this.loadEtsyListings();
@@ -259,18 +263,62 @@ export class ServicesComponent implements OnChanges, OnDestroy {
     return new Intl.NumberFormat('en-US', { style: 'currency', currency: listing.currency || 'USD' }).format(listing.price);
   }
 
-  private loadEtsyListings() {
-    if (!etsyListingsRequest) {
-      etsyListingsRequest = fetch(`${this.api}/etsy/listings`)
+  // `fresh` skips the browser's copy, which the API allows to be reused for
+  // five minutes -- needed right after an admin refresh.
+  private loadEtsyListings(fresh = false) {
+    if (!etsyListingsRequest || fresh) {
+      etsyListingsRequest = fetch(`${this.api}/etsy/listings`, fresh ? { cache: 'no-store' } : {})
         .then(response => response.ok ? response.json() : { listings: [] })
-        .then(body => Array.isArray(body?.listings) ? body.listings as EtsyListing[] : [])
-        .catch(() => []);
+        .then(body => ({
+          listings: Array.isArray(body?.listings) ? body.listings as EtsyListing[] : [],
+          fetchedAt: typeof body?.fetchedAt === 'number' ? body.fetchedAt : null
+        }))
+        .catch(() => ({ listings: [], fetchedAt: null }));
       // A failed or empty load shouldn't stick for the whole visit.
-      etsyListingsRequest.then(listings => { if (!listings.length) etsyListingsRequest = null; });
+      etsyListingsRequest.then(({ listings }) => { if (!listings.length) etsyListingsRequest = null; });
     }
-    etsyListingsRequest.then(listings => {
+    return etsyListingsRequest.then(({ listings, fetchedAt }) => {
       this.etsyListings = listings;
+      this.etsyFetchedAt = fetchedAt;
       this.changeDetector.markForCheck();
     });
+  }
+
+  // The refresh button is for the shop owner: it shows only while an admin
+  // session is open in this tab, and the endpoint behind it requires one.
+  get canRefreshEtsy(): boolean {
+    try {
+      return Boolean(sessionStorage.getItem('demori_admin_token'));
+    } catch {
+      return false;
+    }
+  }
+
+  get etsyUpdatedLabel(): string {
+    if (!this.etsyFetchedAt) return '';
+    const minutes = Math.round((Date.now() - this.etsyFetchedAt) / 60000);
+    return minutes < 1 ? 'Updated from Etsy just now' : `Updated from Etsy ${minutes} min ago`;
+  }
+
+  async refreshEtsyListings() {
+    if (this.etsyRefreshing) return;
+    this.etsyRefreshing = true;
+    this.etsyRefreshMessage = '';
+    this.changeDetector.markForCheck();
+    try {
+      const response = await fetch(`${this.api}/admin/etsy/refresh`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${sessionStorage.getItem('demori_admin_token') || ''}` }
+      });
+      const body = await response.json().catch(() => ({}));
+      if (response.status === 401) throw new Error('Your admin session has expired. Sign in again to refresh.');
+      if (!response.ok) throw new Error(body?.error || `Refresh failed (${response.status}).`);
+      await this.loadEtsyListings(true);
+      this.etsyRefreshMessage = `Pulled ${body.count} listing${body.count === 1 ? '' : 's'} from Etsy.`;
+    } catch (error) {
+      this.etsyRefreshMessage = error instanceof Error ? error.message : 'Refresh failed.';
+    }
+    this.etsyRefreshing = false;
+    this.changeDetector.markForCheck();
   }
 }

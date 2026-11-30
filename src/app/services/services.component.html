@@ -64,7 +64,15 @@
           <button type="button" class="service-media-nav" (click)="showNextWebsite()" aria-label="Next website">›</button>
         </div>
       </ng-container>
-      <p class="etsy-listings-count" *ngIf="showsEtsyListings(service)">All {{ etsyListings.length }} pieces in the shop</p>
+      <div class="etsy-listings-head" *ngIf="showsEtsyListings(service)">
+        <p class="etsy-listings-count">All {{ etsyListings.length }} pieces in the shop</p>
+        <div class="etsy-refresh" *ngIf="canRefreshEtsy">
+          <span role="status">{{ etsyRefreshMessage || etsyUpdatedLabel }}</span>
+          <button type="button" (click)="refreshEtsyListings()" [disabled]="etsyRefreshing">
+            {{ etsyRefreshing ? 'Pulling from Etsy…' : 'Refresh from Etsy' }} <span aria-hidden="true">↻</span>
+          </button>
+        </div>
+      </div>
       <div class="etsy-listings" *ngIf="showsEtsyListings(service)">
         <a class="etsy-listing" *ngFor="let listing of etsyListings" [href]="listing.url" target="_blank" rel="noreferrer">
           <video *ngIf="listing.video; else listingPhoto" [src]="listing.video" [poster]="listing.image" autoplay muted loop playsinline preload="metadata"

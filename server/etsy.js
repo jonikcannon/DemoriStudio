@@ -164,4 +164,21 @@ function clearCache() {
   nextAttemptAt = 0;
 }
 
-module.exports = { API_BASE, config, isConfigured, decodeEntities, getShop, getListings, getCategoryCounts, clearCache };
+// The admin's "Refresh from Etsy": fetches the shop now. Unlike clearCache,
+// a failure leaves the current listings in place rather than emptying the
+// site's grid until the next successful attempt.
+async function refreshListings() {
+  const result = await fetchListings();
+  cache = { ...result, fetchedAt: Date.now() };
+  nextAttemptAt = 0;
+  return cache;
+}
+
+// When the listings being served were fetched from Etsy (ms), or null.
+function lastFetchedAt() {
+  return cache?.fetchedAt || null;
+}
+
+module.exports = {
+  API_BASE, config, isConfigured, decodeEntities, getShop, getListings, getCategoryCounts, clearCache, refreshListings, lastFetchedAt
+};
