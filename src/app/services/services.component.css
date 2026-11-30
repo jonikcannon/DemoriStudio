@@ -338,14 +338,32 @@
   line-height: 1;
 }
 
+/* The 3D Printing tab shows the whole Etsy shop. A scroll box beside the
+   text only ever showed six pieces, so the section goes single-column and
+   the grid grows with the page instead. */
+.service-detail.service-detail-shop {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 40px;
+}
+
+.service-detail-shop .service-content {
+  max-width: 760px;
+}
+
+.etsy-listings-count {
+  margin: 0 0 16px;
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #394039;
+}
+
 .etsy-listings {
-  height: clamp(280px, 42vw, 560px);
-  overflow-y: auto;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   align-content: start;
-  gap: 14px;
-  padding-right: 6px;
+  gap: 24px 16px;
 }
 
 .etsy-listing {
@@ -413,9 +431,6 @@
     height: 320px;
   }
 
-  .etsy-listings {
-    height: 420px;
-  }
 }
 
 @media (max-width: 700px) {
@@ -445,7 +460,6 @@
   }
 
   .etsy-listings {
-    height: 380px;
     grid-template-columns: repeat(2, 1fr);
   }
 

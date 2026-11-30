@@ -380,6 +380,30 @@ const commands = {
     return { state, screenshot: await s.shot('commercials'), consoleErrors: s.consoleErrors, failedRequests: s.failed };
   },
 
+  // Services > 3D Printing: how many Etsy listings render, and how many are
+  // actually visible without scrolling inside the grid.
+  async prints(s) {
+    await s.send('Page.navigate', { url: APP });
+    await sleep(6000);
+    await s.eval(`[...document.querySelectorAll('nav a, a, button')].find(e => e.textContent.trim() === 'Services')?.click()`);
+    await sleep(4000);
+    await s.eval(`[...document.querySelectorAll('button, a')].find(e => /^3D Printing$/i.test(e.textContent.trim()))?.click()`);
+    await sleep(6000);
+    const stats = await s.eval(`
+      (() => {
+        const grid = document.querySelector('.etsy-listings');
+        if (!grid) return { grid: false };
+        const box = grid.getBoundingClientRect();
+        const cards = [...grid.querySelectorAll('.etsy-listing')];
+        const visible = cards.filter(c => { const r = c.getBoundingClientRect(); return r.top >= box.top && r.bottom <= box.bottom; });
+        grid.scrollIntoView();
+        return { grid: true, rendered: cards.length, fullyVisible: visible.length, gridHeight: Math.round(box.height), scrollHeight: grid.scrollHeight };
+      })()
+    `);
+    await sleep(800);
+    return { stats, screenshot: await s.shot('prints'), consoleErrors: s.consoleErrors, failedRequests: s.failed };
+  },
+
   // No browser needed: HEAD every manifest entry. This is what catches a
   // rename that moved the file but not the reference.
   async urls() {

@@ -15,7 +15,8 @@
   </div>
   <div class="service-detail" 
        *ngFor="let service of services" 
-       [class.visible]="activeService === service.name">
+       [class.visible]="activeService === service.name"
+       [class.service-detail-shop]="showsEtsyListings(service)">
     <div class="service-content">
       <div class="service-number">0{{services.indexOf(service)+1}} <span>{{service.icon}}</span></div>
       <div>
@@ -63,6 +64,7 @@
           <button type="button" class="service-media-nav" (click)="showNextWebsite()" aria-label="Next website">›</button>
         </div>
       </ng-container>
+      <p class="etsy-listings-count" *ngIf="showsEtsyListings(service)">All {{ etsyListings.length }} pieces in the shop</p>
       <div class="etsy-listings" *ngIf="showsEtsyListings(service)">
         <a class="etsy-listing" *ngFor="let listing of etsyListings" [href]="listing.url" target="_blank" rel="noreferrer">
           <video *ngIf="listing.video; else listingPhoto" [src]="listing.video" [poster]="listing.image" autoplay muted loop playsinline preload="metadata"
