@@ -385,8 +385,9 @@
         <form (ngSubmit)="publishProduct()">
           <label>Title<input [(ngModel)]="product.title" name="title" placeholder="e.g. Driftwood Coast" required></label>
           <div class="two-up"><label>Product type<select [(ngModel)]="product.category" name="category"><option>Print</option><option>Digital download</option><option>Stock video</option><option>Fine art</option></select></label><label>Price (USD)<input [(ngModel)]="product.price" name="price" type="number" min="1" required></label></div>
+          <label>Catalog category<select [(ngModel)]="product.galleryCategory" name="galleryCategory" required><option value="" disabled>Choose where it appears…</option><option *ngFor="let category of editableCategoryOptions" [value]="category">{{ category }}</option></select></label>
           <label>Description <textarea [(ngModel)]="product.description" name="description" placeholder="A few details about this piece..."></textarea></label>
-          <button class="publish" type="submit" [disabled]="!uploadFile || uploading">{{ uploading ? 'Publishing…' : 'Publish to shop' }} <span>→</span></button>
+          <button class="publish" type="submit" [disabled]="!uploadFile || !product.galleryCategory || uploading">{{ uploading ? 'Publishing…' : 'Publish to shop' }} <span>→</span></button>
           <p class="error" *ngIf="adminError">{{adminError}}</p>
         </form>
 

@@ -1436,6 +1436,14 @@ app.post('/api/admin/products', auth, async (req, res) => {
   if (!title || !category || !Number.isInteger(price) || price < 100 || !media?.data || !media?.name || !media?.mimeType) {
     return res.status(400).json({ error: 'Product details or media are invalid.' });
   }
+  // The catalog tab the upload is filed under (Beach, Nature, ...). Gallery
+  // photos get theirs from the gallery; an upload is not in the gallery, so
+  // without this it would only ever show under "All". The admin picks from the
+  // gallery's own category labels, so only its shape is checked here.
+  const galleryCategory = String(req.body?.galleryCategory || '').trim();
+  if (!/^[\p{L}\p{N} &'-]{1,40}$/u.test(galleryCategory)) {
+    return res.status(400).json({ error: 'Choose the catalog category this goes into.' });
+  }
 
   // Images are published only as the watermarked copy; the upload as sent is
   // kept as the private master. Refusing an unmarked image, rather than
@@ -1466,6 +1474,7 @@ app.post('/api/admin/products', auth, async (req, res) => {
       id: randomUUID(),
       title,
       category,
+      galleryCategory,
       price,
       description: description || '',
       mediaType: media.mimeType.startsWith('video/') ? 'video' : 'image',

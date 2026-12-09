@@ -99,7 +99,7 @@ export class AppComponent implements OnInit {
   }
   uploadPreview = '';
   uploadFile?: File;
-  product = { title: '', category: 'Print', price: 95, description: '' };
+  product = { title: '', category: 'Print', galleryCategory: '', price: 95, description: '' };
   adminEmail = '';
   adminPassword = '';
   adminLoginSubmitting = false;
@@ -461,7 +461,7 @@ export class AppComponent implements OnInit {
     this.visibleProductsCategory = this.activeGallery;
     this.visibleProductsCache = this.products.filter(product => {
       if (this.activeGallery === 'All') return true;
-      return this.getGalleryCategoryByProductImage(product.image) === this.activeGallery;
+      return (product.galleryCategory || this.getGalleryCategoryByProductImage(product.image)) === this.activeGallery;
     });
     return this.visibleProductsCache;
   }
@@ -709,7 +709,8 @@ export class AppComponent implements OnInit {
       image: resolvedImage,
       mediaType: resolvedMediaType,
       price: typeof raw.price === 'number' ? Math.round(raw.price / 100) : 20,
-      checkoutEnabled: true
+      checkoutEnabled: true,
+      galleryCategory: typeof raw.galleryCategory === 'string' ? raw.galleryCategory : ''
     };
   }
   private makeGalleryProductId(item: GalleryItem): string {
@@ -1954,6 +1955,7 @@ export class AppComponent implements OnInit {
   }
   async publishProduct() {
     if (!this.uploadFile || !this.product.title.trim() || !this.product.price) return;
+    if (!this.product.galleryCategory) { this.adminError = 'Please choose the category this goes into.'; return; }
     if (this.uploadFile.size > 45 * 1024 * 1024) { this.adminError = 'Please choose a file smaller than 45 MB.'; return; }
     this.uploading = true; this.adminError = '';
     let body: any;
@@ -1988,7 +1990,7 @@ export class AppComponent implements OnInit {
       this.apiProducts.unshift(publishedProduct);
       this.rebuildProducts();
     }
-    this.work.unshift({ ...body, type: body.category, price: body.price / 100 }); this.showAll = true; this.product = { title: '', category: 'Print', price: 95, description: '' }; this.uploadFile = undefined; this.uploadPreview = ''; this.adminOpen = false; setTimeout(() => this.scrollTo('work'));
+    this.work.unshift({ ...body, type: body.category, price: body.price / 100 }); this.showAll = true; this.product = { title: '', category: 'Print', galleryCategory: '', price: 95, description: '' }; this.uploadFile = undefined; this.uploadPreview = ''; this.adminOpen = false; setTimeout(() => this.scrollTo('work'));
   }
   // Fetched each time rather than cached: it is one small request per
   // publish, and a WATERMARK_* change on the server then applies at once.

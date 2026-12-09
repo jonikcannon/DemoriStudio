@@ -16,6 +16,9 @@ export type Product = {
   mediaType: 'image' | 'video';
   price: number;
   checkoutEnabled?: boolean;
+  // Catalog tab for an uploaded photo. Gallery photos have none: their tab
+  // comes from the gallery item their image matches.
+  galleryCategory?: string;
 };
 
 export type PrintSizeOption = {
