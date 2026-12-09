@@ -45,3 +45,6 @@ storage/etsy/
 # it aborts the whole deploy. The captions live in the bucket instead
 # (assets/gallery/descriptions.json, which is what the manifest reads), and the
 # tracked *-rename-review.csv files can regenerate them via `npm run media:names`.
+
+# Clean masters of watermarked product uploads (see server.js uploadOriginalsDir).
+storage/upload-originals/

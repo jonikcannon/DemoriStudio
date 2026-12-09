@@ -14,6 +14,7 @@ import { AdminEtsyComponent, PENDING_DESIGN_KEY } from './admin-etsy/admin-etsy.
 import { CartComponent, CartItem } from './cart/cart.component';
 import { getApiBaseUrl, mediaUrl } from './media-url';
 import { defaultSiteContent, ETSY_SHOP_URL, NavKey, ServiceDetails, SiteContent, SiteSection } from './site-content';
+import { watermarkImage, WatermarkSettings } from './watermark';
 
 type Work = { id?: string; image: string; title: string; type: string; size?: string; price?: number; mediaType?: 'image' | 'video' };
 // `description` is written by hand in storage/media/descriptions.json and
@@ -1955,17 +1956,47 @@ export class AppComponent implements OnInit {
     if (!this.uploadFile || !this.product.title.trim() || !this.product.price) return;
     if (this.uploadFile.size > 45 * 1024 * 1024) { this.adminError = 'Please choose a file smaller than 45 MB.'; return; }
     this.uploading = true; this.adminError = '';
-    const data = await this.uploadFile.arrayBuffer();
-    const media = { name: this.uploadFile.name, mimeType: this.uploadFile.type, data: this.toBase64(data) };
-    const response = await fetch(`${this.api}/admin/products`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.adminToken}` }, body: JSON.stringify({ ...this.product, price: Math.round(this.product.price * 100), media }) });
-    const body = await response.json(); this.uploading = false;
-    if (!response.ok) { this.adminError = body.error || 'Upload failed.'; return; }
+    let body: any;
+    let ok = false;
+    try {
+      const file = this.uploadFile;
+      const media = { name: file.name, mimeType: file.type, data: this.toBase64(await file.arrayBuffer()) };
+      // Photos go up twice: as chosen (the server keeps it private, as the
+      // master a buyer is owed) and stamped, which is all the shop shows.
+      let watermarked: { mimeType: string; data: string } | undefined;
+      if (file.type.startsWith('image/')) {
+        const marked = await watermarkImage(file, await this.loadWatermarkSettings());
+        // Both copies travel base64-encoded in one JSON body, which the API
+        // and nginx cap at 65 MB / 70 MB.
+        if ((file.size + marked.size) * 4 / 3 > 62 * 1024 * 1024) {
+          throw new Error('This photo is too large to upload with its watermarked copy. Please export it under 25 MB.');
+        }
+        watermarked = { mimeType: 'image/jpeg', data: this.toBase64(await marked.arrayBuffer()) };
+      }
+      const response = await fetch(`${this.api}/admin/products`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.adminToken}` }, body: JSON.stringify({ ...this.product, price: Math.round(this.product.price * 100), media, watermarked }) });
+      body = await response.json().catch(() => ({}));
+      ok = response.ok;
+      if (!ok) this.adminError = body.error || 'Upload failed.';
+    } catch (error) {
+      this.adminError = error instanceof Error ? error.message : 'Upload failed.';
+    } finally {
+      this.uploading = false;
+    }
+    if (!ok) return;
     const publishedProduct = this.normalizeProduct(body);
     if (publishedProduct.image) {
       this.apiProducts.unshift(publishedProduct);
       this.rebuildProducts();
     }
     this.work.unshift({ ...body, type: body.category, price: body.price / 100 }); this.showAll = true; this.product = { title: '', category: 'Print', price: 95, description: '' }; this.uploadFile = undefined; this.uploadPreview = ''; this.adminOpen = false; setTimeout(() => this.scrollTo('work'));
+  }
+  // Fetched each time rather than cached: it is one small request per
+  // publish, and a WATERMARK_* change on the server then applies at once.
+  private async loadWatermarkSettings(): Promise<WatermarkSettings> {
+    const response = await fetch(`${this.api}/admin/watermark`, { headers: this.adminHeaders() });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || !body?.text) throw new Error(body?.error || 'Could not load the watermark settings.');
+    return { text: String(body.text), style: body.style };
   }
   private toBase64(buffer: ArrayBuffer) { let binary = ''; const bytes = new Uint8Array(buffer); const chunk = 8192; for (let i = 0; i < bytes.length; i += chunk) binary += String.fromCharCode(...bytes.subarray(i, i + chunk)); return btoa(binary); }
   async buy(item: Work) {

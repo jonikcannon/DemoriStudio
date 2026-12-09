@@ -20,6 +20,12 @@ const stripe = process.env.STRIPE_SECRET_KEY ? Stripe(process.env.STRIPE_SECRET_
 
 const uploadsDir = path.join(__dirname, '../storage/uploads');
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
+// Clean masters of watermarked product uploads. Deliberately a sibling of
+// uploads/, never inside it: /uploads is served publicly as static files, both
+// here and straight from nginx, so anything under it is downloadable.
+const uploadOriginalsDir = path.join(__dirname, '../storage/upload-originals');
+if (!fs.existsSync(uploadOriginalsDir)) fs.mkdirSync(uploadOriginalsDir, { recursive: true });
+const { WATERMARK_TEXT, WATERMARK_STYLE } = require('../scripts/watermark-settings');
 
 const inquiriesDir = path.join(__dirname, '../storage/inquiries');
 if (!fs.existsSync(inquiriesDir)) fs.mkdirSync(inquiriesDir, { recursive: true });
@@ -109,6 +115,9 @@ function buildOrderItem(product, quantity, entry = {}) {
     title: String(product.title || ''),
     mediaType: product.mediaType === 'video' ? 'video' : 'image',
     imageKey: galleryKey,
+    // Uploaded (non-gallery) products have no R2 key; their clean master is a
+    // file on the server, and the public /uploads copy is watermarked.
+    masterFile: !galleryKey && product.originalFileName ? `storage/upload-originals/${product.originalFileName}` : '',
     quantity,
     unitAmount: Number(product.price) || 0,
     orderType,
@@ -605,6 +614,9 @@ async function saveProductMedia({ fileName, mimeType, buffer }) {
 }
 
 async function removeProductMedia(product) {
+  // First, because the Drive branch below returns early: the master is always
+  // on local disk, whichever store holds the public copy.
+  removeProductOriginal(product);
   if (product?.storageProvider === 'gdrive' && product?.driveFileId && driveClient) {
     try {
       await driveClient.files.delete({
@@ -628,6 +640,25 @@ async function removeProductMedia(product) {
       }
     }
   }
+}
+
+function removeProductOriginal(product) {
+  const name = path.basename(String(product?.originalFileName || ''));
+  if (!name) return;
+  const filePath = path.join(uploadOriginalsDir, name);
+  if (!fs.existsSync(filePath)) return;
+  try {
+    fs.unlinkSync(filePath);
+  } catch (error) {
+    console.error('Failed to remove product master:', error);
+  }
+}
+
+// JPEG files open with FF D8 FF. The watermarked copy comes from the admin's
+// browser, so check it really is the JPEG the canvas produces before it is
+// published under a .jpg name.
+function isJpegBuffer(buffer) {
+  return buffer.length > 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
 }
 
 function slugify(value) {
@@ -1394,20 +1425,42 @@ app.delete('/api/admin/inquiries/:id', auth, (req, res) => {
   }
 });
 
+// What the admin page stamps product uploads with. The browser draws the mark
+// (see src/app/watermark.ts) because sharp cannot run on the production CPU.
+app.get('/api/admin/watermark', auth, (req, res) => {
+  res.json({ text: WATERMARK_TEXT, style: WATERMARK_STYLE });
+});
+
 app.post('/api/admin/products', auth, async (req, res) => {
-  const { title, category, price, description, media } = req.body || {};
+  const { title, category, price, description, media, watermarked } = req.body || {};
   if (!title || !category || !Number.isInteger(price) || price < 100 || !media?.data || !media?.name || !media?.mimeType) {
     return res.status(400).json({ error: 'Product details or media are invalid.' });
   }
 
+  // Images are published only as the watermarked copy; the upload as sent is
+  // kept as the private master. Refusing an unmarked image, rather than
+  // publishing it, also stops an admin tab still running an older build from
+  // putting a clean photo in the shop.
+  const isImage = String(media.mimeType).startsWith('image/');
+  const markedBuffer = isImage && watermarked?.data ? Buffer.from(watermarked.data, 'base64') : null;
+  if (isImage && (!markedBuffer || !isJpegBuffer(markedBuffer))) {
+    return res.status(400).json({ error: 'The image was not watermarked. Reload the page and try again.' });
+  }
+
+  let originalFileName;
   try {
+    const id = randomUUID();
     const fileExt = path.extname(media.name);
-    const fileName = `${randomUUID()}${fileExt}`;
-    const upload = await saveProductMedia({
-      fileName,
-      mimeType: media.mimeType,
-      buffer: Buffer.from(media.data, 'base64')
-    });
+    if (isImage) {
+      // Master first, as watermark-media.js does for the gallery, so a
+      // watermarked copy is never published without its clean file behind it.
+      // The folder is not served, so the extension is kept only as a label.
+      originalFileName = `${id}${/^\.[a-z0-9]{1,8}$/i.test(fileExt) ? fileExt.toLowerCase() : ''}`;
+      fs.writeFileSync(path.join(uploadOriginalsDir, originalFileName), Buffer.from(media.data, 'base64'));
+    }
+    const upload = await saveProductMedia(isImage
+      ? { fileName: `${id}.jpg`, mimeType: 'image/jpeg', buffer: markedBuffer }
+      : { fileName: `${id}${fileExt}`, mimeType: media.mimeType, buffer: Buffer.from(media.data, 'base64') });
 
     const product = ensureSku({
       id: randomUUID(),
@@ -1416,8 +1469,10 @@ app.post('/api/admin/products', auth, async (req, res) => {
       price,
       description: description || '',
       mediaType: media.mimeType.startsWith('video/') ? 'video' : 'image',
-      mediaMimeType: media.mimeType,
+      // What is published, which for an image is the watermarked JPEG.
+      mediaMimeType: isImage ? 'image/jpeg' : media.mimeType,
       fileName: upload.fileName,
+      ...(isImage ? { originalFileName, originalMimeType: media.mimeType, watermarked: true, watermarkStyle: WATERMARK_STYLE } : {}),
       driveFileId: upload.driveFileId,
       driveMimeType: upload.driveMimeType,
       storageProvider: upload.storageProvider,
@@ -1433,6 +1488,8 @@ app.post('/api/admin/products', auth, async (req, res) => {
     return res.status(201).json(resolveProductImageForResponse(product));
   } catch (error) {
     console.error(error);
+    // Nothing was published, so the master would be an orphan.
+    removeProductOriginal({ originalFileName });
     return res.status(500).json({ error: 'Media upload failed.' });
   }
 });

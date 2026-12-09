@@ -378,7 +378,7 @@
       <section class="admin-products" *ngIf="adminView === 'products'">
         <label class="dropzone">
           <input type="file" accept="image/*,video/*" (change)="pickMedia($event)">
-          <div *ngIf="!uploadPreview"><b>Drop an image or video here</b><span>JPG, PNG, MP4, MOV</span></div>
+          <div *ngIf="!uploadPreview"><b>Drop an image or video here</b><span>JPG, PNG, MP4, MOV · photos are watermarked automatically</span></div>
           <img *ngIf="uploadPreview && uploadFile?.type?.startsWith('image')" [src]="uploadPreview" alt="Upload preview">
           <video *ngIf="uploadPreview && uploadFile?.type?.startsWith('video')" [src]="uploadPreview" muted controls></video>
         </label>

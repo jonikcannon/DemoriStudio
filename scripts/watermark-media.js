@@ -37,8 +37,9 @@ const {
   config: r2Config, isR2Configured, createR2Client, listMediaObjects, MEDIA_PREFIX
 } = require('./r2');
 
+const { WATERMARK_TEXT, WATERMARK_STYLE } = require('./watermark-settings');
+
 const WATERMARK_FLAG = 'watermarked';
-const WATERMARK_TEXT = String(process.env.WATERMARK_TEXT || 'DEMORI STUDIO').trim();
 const ORIGINALS_PREFIX = 'originals/';
 const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp']);
 
@@ -54,11 +55,9 @@ function toOriginalKey(galleryKey) {
 }
 
 // A single corner mark is the least intrusive option, but it is also the easiest
-// to crop away -- and it gets cut off in the gallery's cropped tiles.
-//   stretch  one large mark centred and sized to span the full image width (default)
-//   tiled    repeats the mark diagonally across the frame -- busier, hardest to crop
-//   corner   discreet bottom-right mark
-const WATERMARK_STYLE = String(process.env.WATERMARK_STYLE || 'stretch').trim().toLowerCase();
+// to crop away -- and it gets cut off in the gallery's cropped tiles. The styles
+// are listed in watermark-settings.js; src/app/watermark.ts draws the same three
+// in the browser for product uploads, so a change here belongs there too.
 const STYLE_FLAG = 'watermark-style';
 const STRETCH_WIDTH_RATIO = 0.92;
 

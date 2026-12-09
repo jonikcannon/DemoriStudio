@@ -32,6 +32,14 @@ const PRINT_SIZE_LABELS = {
   '8x11': '8 x 11 in'
 };
 
+// Gallery photos have their master in R2. A photo uploaded from Manage
+// products has it on the server instead, at a path relative to the app folder.
+function describeSource(item) {
+  if (item.imageKey) return toOriginalKey(item.imageKey);
+  if (item.masterFile) return `server file ${item.masterFile}`;
+  return 'no object key recorded';
+}
+
 function describeItem(item) {
   const size = PRINT_SIZE_LABELS[item.printSize] || item.printSize || 'unspecified size';
   return `${item.quantity} x ${size} - ${item.title || item.sku || item.productId}`;
@@ -54,7 +62,7 @@ function buildJobSummary(order, items) {
     // key is the only copy and is already clean.
     'Source files (unwatermarked master -- if this key 404s in R2, the item is',
     ' a video and item.imageKey below is already the clean, un-watermarked file):',
-    ...items.map(item => `  - ${item.imageKey ? toOriginalKey(item.imageKey) : 'no object key recorded'}`),
+    ...items.map(item => `  - ${describeSource(item)}`),
     '',
     'Public gallery keys (for reference; do NOT print these -- watermarked):',
     ...items.map(item => `  - ${item.imageKey || 'no object key recorded'}`)
