@@ -705,7 +705,7 @@ export class AppComponent implements OnInit {
       title: String(raw.title || 'Untitled'),
       category: String(raw.category || 'Digital download'),
       description: typeof raw.description === 'string' ? raw.description : '',
-      details: '',
+      details: typeof raw.details === 'string' ? raw.details : '',
       image: resolvedImage,
       mediaType: resolvedMediaType,
       price: typeof raw.price === 'number' ? Math.round(raw.price / 100) : 20,
@@ -2228,6 +2228,46 @@ export class AppComponent implements OnInit {
       await this.showNotice('Network error while deleting product.', 'Delete failed');
     }
   }
+  // Edit form for a shop product in the admin "Published products" grid.
+  adminEdit: { id: string; title: string; category: string; galleryCategory: string; price: number; description: string; isUpload: boolean } | null = null;
+  adminEditSaving = false;
+  private readonly productTypes = ['Print', 'Digital download', 'Stock video', 'Fine art'];
+
+  // The upload form's types, plus the product's own if it is something else
+  // (a gallery-published product is e.g. "Beach digital image"), so opening
+  // the form never silently changes it.
+  productTypeOptions(current: string): string[] {
+    return current && !this.productTypes.includes(current) ? [current, ...this.productTypes] : this.productTypes;
+  }
+
+  startAdminEdit(item: Product) {
+    this.adminEdit = {
+      id: item.id,
+      title: item.title,
+      category: item.category,
+      galleryCategory: item.galleryCategory || '',
+      price: item.price,
+      description: item.description || '',
+      isUpload: !this.isGalleryImagePath(item.image)
+    };
+  }
+
+  async saveAdminEdit() {
+    const edit = this.adminEdit;
+    if (!edit || this.adminEditSaving) return;
+    this.adminEditSaving = true;
+    const saved = await this.saveProductChanges(edit.id, {
+      title: edit.title.trim(),
+      category: edit.category,
+      price: Math.round(Number(edit.price) * 100),
+      description: edit.description.trim(),
+      // A gallery photo's tab follows its gallery folder, not this record.
+      ...(edit.isUpload ? { galleryCategory: edit.galleryCategory } : {})
+    });
+    this.adminEditSaving = false;
+    if (saved) this.adminEdit = null;
+  }
+
   // Inline rename row in the admin "Published products" grid, for
   // gallery-derived items only (see showsGalleryRename). Separate from the
   // fuller edit form on the catalog page (onSaveProductEdits), and persists
@@ -2328,6 +2368,24 @@ export class AppComponent implements OnInit {
       }
     }
 
+    // A shop product (checkoutEnabled) lives in products.json: save it there,
+    // so customers see the change and checkout charges the new price. Only
+    // gallery-derived items, which have no server record, keep the old
+    // per-browser edits.
+    if (existing?.checkoutEnabled) {
+      const changes: Record<string, unknown> = {
+        title: edit.title,
+        description: edit.description,
+        details: edit.details,
+        price: Math.max(1, Math.round(edit.price || 20)) * 100
+      };
+      // For an upload, the form's Category is its catalog tab. A gallery
+      // photo's tab was already moved above, with the file itself.
+      if (!this.isGalleryImagePath(existing.image)) changes['galleryCategory'] = nextCategory;
+      await this.saveProductChanges(edit.id, changes);
+      return;
+    }
+
     this.productEdits[edit.id] = {
       title: edit.title,
       category: edit.category,
@@ -2337,5 +2395,33 @@ export class AppComponent implements OnInit {
     };
     this.saveStoredProductEdits();
     this.rebuildProducts();
+  }
+
+  // PATCHes a shop product and swaps the saved copy into the catalog. Returns
+  // false, after telling the admin why, when the server refused it.
+  private async saveProductChanges(id: string, changes: Record<string, unknown>): Promise<boolean> {
+    try {
+      const response = await fetch(`${this.api}/admin/products/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.adminToken}` },
+        body: JSON.stringify(changes)
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        await this.showNotice(body.error || 'Could not save this product.', 'Save failed');
+        return false;
+      }
+      const saved = this.normalizeProduct(body);
+      this.apiProducts = this.apiProducts.map(product => product.id === id ? saved : product);
+      // Older per-browser edits would otherwise be layered over the saved
+      // values by applyProductEdit and hide them.
+      delete this.productEdits[id];
+      this.saveStoredProductEdits();
+      this.rebuildProducts();
+      return true;
+    } catch {
+      await this.showNotice('Network error while saving this product.', 'Save failed');
+      return false;
+    }
   }
 }

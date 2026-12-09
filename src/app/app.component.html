@@ -411,15 +411,29 @@
                 </div>
               </div>
               <ng-template #staticProductInfo>
-                <div class="gallery-published-info">
+                <div class="gallery-published-info" *ngIf="adminEdit?.id !== item.id; else productEditForm">
                   <span class="gallery-published-static-title">{{ item.title }}</span>
                   <div class="gallery-published-meta">
                     <span class="gallery-published-price">{{ formatMoney(item.price) }}</span>
                     <div class="gallery-published-actions">
+                      <button type="button" class="underlined" (click)="startAdminEdit(item)">Edit</button>
                       <button type="button" class="underlined" (click)="onDeleteProduct(item)">Delete</button>
                     </div>
                   </div>
                 </div>
+              </ng-template>
+              <ng-template #productEditForm>
+                <form class="gallery-published-edit" *ngIf="adminEdit" (ngSubmit)="saveAdminEdit()">
+                  <label>Title<input [(ngModel)]="adminEdit.title" name="edit-title" maxlength="120" required></label>
+                  <label>Product type<select [(ngModel)]="adminEdit.category" name="edit-category"><option *ngFor="let type of productTypeOptions(adminEdit.category)" [value]="type">{{ type }}</option></select></label>
+                  <label *ngIf="adminEdit.isUpload">Catalog category<select [(ngModel)]="adminEdit.galleryCategory" name="edit-gallery-category" required><option value="" disabled>Choose where it appears…</option><option *ngFor="let category of editableCategoryOptions" [value]="category">{{ category }}</option></select></label>
+                  <label>Price (USD)<input [(ngModel)]="adminEdit.price" name="edit-price" type="number" min="1" required></label>
+                  <label>Description<textarea [(ngModel)]="adminEdit.description" name="edit-description" rows="3"></textarea></label>
+                  <div class="gallery-published-actions">
+                    <button type="submit" class="underlined" [disabled]="adminEditSaving || !adminEdit.title.trim() || !(adminEdit.price >= 1) || (adminEdit.isUpload && !adminEdit.galleryCategory)">{{ adminEditSaving ? 'Saving…' : 'Save' }}</button>
+                    <button type="button" class="underlined" (click)="adminEdit = null">Cancel</button>
+                  </div>
+                </form>
               </ng-template>
             </div>
           </div>

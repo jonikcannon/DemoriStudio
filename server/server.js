@@ -1425,6 +1425,9 @@ app.delete('/api/admin/inquiries/:id', auth, (req, res) => {
   }
 });
 
+// A catalog tab label (Beach, Nature, ...) as stored on an uploaded product.
+const CATALOG_CATEGORY_PATTERN = /^[\p{L}\p{N} &'-]{1,40}$/u;
+
 // What the admin page stamps product uploads with. The browser draws the mark
 // (see src/app/watermark.ts) because sharp cannot run on the production CPU.
 app.get('/api/admin/watermark', auth, (req, res) => {
@@ -1441,7 +1444,7 @@ app.post('/api/admin/products', auth, async (req, res) => {
   // without this it would only ever show under "All". The admin picks from the
   // gallery's own category labels, so only its shape is checked here.
   const galleryCategory = String(req.body?.galleryCategory || '').trim();
-  if (!/^[\p{L}\p{N} &'-]{1,40}$/u.test(galleryCategory)) {
+  if (!CATALOG_CATEGORY_PATTERN.test(galleryCategory)) {
     return res.status(400).json({ error: 'Choose the catalog category this goes into.' });
   }
 
@@ -1535,6 +1538,59 @@ app.post('/api/admin/products/from-gallery', auth, (req, res) => {
     return res.status(500).json({ error: 'Product was created but could not be saved.' });
   }
   return res.status(201).json(resolveProductImageForResponse(product));
+});
+
+// Edits a published product's details. Only the fields sent are changed, so the
+// catalog's edit form and the Manage products list can each send what they
+// show. The media itself is not editable here: replace it by deleting and
+// re-uploading, which keeps the watermark and master handling in one place.
+app.patch('/api/admin/products/:id', auth, (req, res) => {
+  const id = String(req.params.id || '').trim();
+  const product = products.find(item => item.id === id);
+  if (!product) return res.status(404).json({ error: 'Product not found.' });
+
+  const body = req.body || {};
+  const changes = {};
+  if (body.title !== undefined) {
+    const title = String(body.title).trim();
+    if (!title || title.length > 120) return res.status(400).json({ error: 'Title must be 1 to 120 characters.' });
+    changes.title = title;
+  }
+  if (body.category !== undefined) {
+    const category = String(body.category).trim();
+    if (!category || category.length > 60) return res.status(400).json({ error: 'Product type is invalid.' });
+    changes.category = category;
+  }
+  if (body.galleryCategory !== undefined) {
+    const galleryCategory = String(body.galleryCategory).trim();
+    if (!CATALOG_CATEGORY_PATTERN.test(galleryCategory)) return res.status(400).json({ error: 'Choose the catalog category this goes into.' });
+    changes.galleryCategory = galleryCategory;
+  }
+  if (body.price !== undefined) {
+    // Cents, as on create. Checkout charges this value, so it has to be sane.
+    if (!Number.isInteger(body.price) || body.price < 100 || body.price > 10000000) {
+      return res.status(400).json({ error: 'Price must be at least $1.' });
+    }
+    changes.price = body.price;
+  }
+  for (const field of ['description', 'details']) {
+    if (body[field] === undefined) continue;
+    const value = String(body[field]).trim();
+    if (value.length > 5000) return res.status(400).json({ error: `The ${field} is too long.` });
+    changes[field] = value;
+  }
+  if (!Object.keys(changes).length) return res.status(400).json({ error: 'Nothing to change.' });
+
+  const previous = { ...product };
+  Object.assign(product, changes, { updatedAt: new Date().toISOString() });
+  if (!writeProductsToDisk()) {
+    // Keep memory and disk in step: a change that was not saved would vanish
+    // on the next restart while the shop kept showing it until then.
+    Object.keys(product).forEach(key => { if (!(key in previous)) delete product[key]; });
+    Object.assign(product, previous);
+    return res.status(500).json({ error: 'The change could not be saved.' });
+  }
+  return res.json(resolveProductImageForResponse(product));
 });
 
 app.delete('/api/admin/products/:id', auth, async (req, res) => {

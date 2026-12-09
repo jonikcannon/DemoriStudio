@@ -289,7 +289,9 @@ export class ProductsComponent implements OnChanges, AfterViewInit, OnDestroy {
     this.editModel = {
       id: product.id,
       title: product.title,
-      category: this.resolveEditableCategory(product.category),
+      // An upload's tab is its galleryCategory; product.category is its
+      // product type (Print, ...), which is not one of these options.
+      category: this.resolveEditableCategory(product.galleryCategory || product.category),
       description: product.description || '',
       details: product.details || '',
       price: product.price || 20

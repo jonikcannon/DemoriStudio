@@ -203,3 +203,6 @@ form input[type="checkbox"]{display:inline-block;width:auto;border:0;padding:0;m
 
 /* Hero: primary target plus "Book a session". */
 .hero-actions{display:flex;flex-wrap:wrap;gap:16px 34px}
+.gallery-published-edit{display:flex;flex-direction:column;gap:8px;padding:9px 11px}
+.gallery-published-edit label{display:flex;flex-direction:column;gap:3px;font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+.gallery-published-edit input,.gallery-published-edit select,.gallery-published-edit textarea{font:inherit;font-size:13px;letter-spacing:0;text-transform:none;padding:5px 7px;width:100%;box-sizing:border-box}
