@@ -36,7 +36,7 @@
             </label>
             <label>
               Qty
-              <input type="number" min="1" [ngModel]="getSelectedPrintQuantity(product.id)" (ngModelChange)="setSelectedPrintQuantity(product.id, $event)" [name]="'print-qty-' + product.id">
+              <input type="number" min="1" max="100" [ngModel]="getSelectedPrintQuantity(product.id)" (ngModelChange)="setSelectedPrintQuantity(product.id, $event)" [name]="'print-qty-' + product.id">
             </label>
           </div>
           <p class="print-summary">Print subtotal: ${{ getPrintSubtotal(product.id) }}</p>

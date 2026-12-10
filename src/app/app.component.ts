@@ -7,7 +7,7 @@ import { Service, ServicesComponent } from './services/services.component';
 import { ContactFormComponent } from './contact-form/contact-form.component';
 import { HomeHighlightsComponent } from './home-highlights/home-highlights.component';
 import { AboutComponent } from './about/about.component';
-import { Product, ProductEditPayload, ProductOrderPayload, ProductsComponent } from './products/products.component';
+import { MAX_DIGITAL_QUANTITY, MAX_PRINT_QUANTITY, Product, ProductEditPayload, ProductOrderPayload, ProductsComponent, printUnitPriceFor } from './products/products.component';
 import { BookingComponent, BookingDateRequest, BookingRequest, BookingSlot } from './booking/booking.component';
 import { BookingLookupComponent, BookingLookupResult } from './booking-lookup/booking-lookup.component';
 import { AdminEtsyComponent, PENDING_DESIGN_KEY } from './admin-etsy/admin-etsy.component';
@@ -2042,11 +2042,11 @@ export class AppComponent implements OnInit {
     const cartItemId = this.getDigitalCartItemId(product);
     const existing = this.cart.find(cartItem => cartItem.cartItemId === cartItemId);
     if (existing) {
-      existing.quantity += Math.max(1, Math.round(quantity || 1));
+      this.replaceCartItem(this.withCartQuantity(existing, existing.quantity + Math.max(1, Math.round(quantity || 1))));
       return;
     }
     const digitalItem = this.buildDigitalCartItem(product);
-    digitalItem.quantity = Math.max(1, Math.round(quantity || 1));
+    digitalItem.quantity = Math.min(MAX_DIGITAL_QUANTITY, Math.max(1, Math.round(quantity || 1)));
     this.cart.unshift(digitalItem);
   }
   private buildPrintCartItem(item: ProductOrderPayload): CartItem {
@@ -2076,12 +2076,23 @@ export class AppComponent implements OnInit {
     const cartItemId = this.getPrintCartItemId(item);
     const existing = this.cart.find(cartItem => cartItem.cartItemId === cartItemId);
     if (existing) {
-      existing.quantity += Math.max(1, Math.round(item.quantity || 1));
+      this.replaceCartItem(this.withCartQuantity(existing, existing.quantity + Math.max(1, Math.round(item.quantity || 1))));
       this.openCartView();
       return;
     }
-    this.cart.unshift(this.buildPrintCartItem(item));
+    this.cart.unshift(this.withCartQuantity(this.buildPrintCartItem(item), item.quantity));
     this.openCartView();
+  }
+  // Print prices step down with quantity, so a print line is repriced whenever
+  // its quantity moves; checkout charges by the same table on the server.
+  private withCartQuantity(item: CartItem, quantity: number): CartItem {
+    const max = item.orderType === 'print' ? MAX_PRINT_QUANTITY : MAX_DIGITAL_QUANTITY;
+    const nextQuantity = Math.min(max, Math.max(1, Math.round(quantity || 1)));
+    const price = item.orderType === 'print' && item.printSize ? printUnitPriceFor(item.printSize, nextQuantity) : item.price;
+    return { ...item, quantity: nextQuantity, price };
+  }
+  private replaceCartItem(next: CartItem) {
+    this.cart = this.cart.map(item => item.cartItemId === next.cartItemId ? next : item);
   }
   removeFromCart(cartItemId: string) {
     this.cartFormError = '';
@@ -2089,8 +2100,7 @@ export class AppComponent implements OnInit {
   }
   updateCartQuantity(cartItemId: string, quantity: number) {
     this.cartFormError = '';
-    const nextQuantity = Math.max(1, Math.round(quantity || 1));
-    this.cart = this.cart.map(item => item.cartItemId === cartItemId ? { ...item, quantity: nextQuantity } : item);
+    this.cart = this.cart.map(item => item.cartItemId === cartItemId ? this.withCartQuantity(item, quantity) : item);
   }
   onDigitalDeliveryEmailChange(value: string) {
     this.digitalDeliveryEmail = value.trim();

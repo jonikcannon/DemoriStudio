@@ -823,30 +823,133 @@ function buildCheckoutLineItem(product, quantity) {
   };
 }
 
-function resolvePreviewProduct(preview) {
-  const sku = String(preview?.sku || '').trim();
-  const title = String(preview?.title || '').trim();
-  const description = String(preview?.description || '').trim();
-  const image = String(preview?.image || '').trim();
-  const mediaType = String(preview?.mediaType || '').trim().toLowerCase();
-  const price = Number(preview?.price);
+// Checkout prices are decided here, never by the browser: a cart line names
+// the media and what to make of it (digital file or a print size), and the
+// amount comes from the product list, the gallery manifest, or the print price
+// list below. Mirrors PRINT_SIZE_OPTIONS in src/app/products/products.component.ts
+// (in cents, highest break first); keep the two in sync by hand.
+const PRINT_PRICE_BREAKS = {
+  '4x6': [[50, 500], [25, 550], [10, 600], [1, 700]],
+  '5x7': [[50, 800], [25, 850], [10, 950], [1, 1100]],
+  '6x8': [[50, 1100], [25, 1200], [10, 1300], [1, 1450]],
+  '8x10': [[50, 1450], [25, 1600], [10, 1800], [1, 1900]],
+  '8x11': [[50, 1600], [25, 1800], [10, 2000], [1, 2150]]
+};
+// What the catalog charges for a gallery item with no price of its own.
+const DEFAULT_GALLERY_PRICE = { image: 2000, video: 10000 };
+const MAX_DIGITAL_QUANTITY = 10;
+const MAX_PRINT_QUANTITY = 100;
 
-  if (!title || !Number.isInteger(price) || price < 100 || !image) return null;
-  const normalizedOrigin = origin.replace(/\/$/, '');
-  const isGalleryImage = image.startsWith('assets/gallery/');
-  const isUploadImage = image.startsWith('/uploads/') || image.startsWith('uploads/');
-  const isProxyImage = image.startsWith('/api/media/') || image.startsWith('api/media/');
-  const isOriginImage = image.startsWith(`${normalizedOrigin}/`);
-  const isAbsoluteRemote = /^https?:\/\//i.test(image);
-  if (!isGalleryImage && !isUploadImage && !isProxyImage && !isOriginImage && !isAbsoluteRemote) return null;
+function printUnitAmount(size, quantity) {
+  const breaks = PRINT_PRICE_BREAKS[size];
+  if (!breaks) return 0;
+  return breaks.find(([minQty]) => quantity >= minQty)[1];
+}
 
-  return {
-    sku,
-    title,
+// One spelling for every way a media URL reaches us: absolute on the CDN or
+// this origin, root-relative, or bare, with or without percent-encoding.
+function toMediaKey(image) {
+  let key = String(image || '').trim().replace(/[?#].*$/, '').replace(/^https?:\/\/[^/]+/i, '').replace(/^\/+/, '');
+  try {
+    key = decodeURIComponent(key);
+  } catch {
+    // Keep the raw spelling; it simply will not match anything.
+  }
+  return key.toLowerCase();
+}
+
+let galleryManifestCache = { mtimeMs: -1, byKey: new Map() };
+function galleryItemsByKey() {
+  let stat;
+  try {
+    stat = fs.statSync(galleryManifestPath);
+  } catch {
+    return new Map();
+  }
+  if (stat.mtimeMs !== galleryManifestCache.mtimeMs) {
+    const byKey = new Map();
+    try {
+      const manifest = JSON.parse(fs.readFileSync(galleryManifestPath, 'utf8'));
+      for (const item of Array.isArray(manifest) ? manifest : []) {
+        if (item?.image) byKey.set(toMediaKey(item.image), item);
+      }
+    } catch (error) {
+      console.error('Gallery manifest could not be read for checkout:', error?.message || error);
+      return galleryManifestCache.byKey;
+    }
+    galleryManifestCache = { mtimeMs: stat.mtimeMs, byKey };
+  }
+  return galleryManifestCache.byKey;
+}
+
+// A published product wins over the gallery item behind it, since publishing
+// is how a gallery photo gets a shop price of its own.
+function findCatalogMedia(image) {
+  const key = toMediaKey(image);
+  if (!key) return null;
+  const product = products.find(item => item.published && (
+    toMediaKey(item.image) === key || toMediaKey(resolveProductImageForResponse(item).image) === key
+  ));
+  if (product) return { product: resolveProductImageForResponse(product), item: null };
+  const item = galleryItemsByKey().get(key);
+  return item ? { product: null, item } : null;
+}
+
+function cleanSku(value) {
+  return String(value || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').replace(/-(4X6|5X7|6X8|8X10|8X11)$/, '').slice(0, 80);
+}
+
+// Turns a cart line the browser sent into what Stripe will charge. Returns
+// { error } when the line names something we do not sell.
+function resolveCheckoutLine(entry) {
+  const orderType = String(entry?.orderType || '').trim() === 'print' ? 'print' : 'digital';
+  const quantity = parseInt(entry?.quantity, 10) || 1;
+  const maxQuantity = orderType === 'print' ? MAX_PRINT_QUANTITY : MAX_DIGITAL_QUANTITY;
+  if (quantity < 1 || quantity > maxQuantity) {
+    return { error: orderType === 'print'
+      ? `Prints are limited to ${MAX_PRINT_QUANTITY} of one size per order.`
+      : `Digital items are limited to ${MAX_DIGITAL_QUANTITY} per order.` };
+  }
+
+  const found = findCatalogMedia(entry?.preview?.image);
+  if (!found) return { error: 'One or more cart items are unavailable.' };
+  const { product, item } = found;
+  const source = product || item;
+  const image = String(source.image || '');
+  const mediaType = source.mediaType === 'video' || /\.mp4(\?|$)/i.test(image) ? 'video' : 'image';
+  const baseTitle = String(source.title || 'Untitled').trim() || 'Untitled';
+  const sku = product?.sku || cleanSku(entry?.preview?.sku);
+  const description = product
+    ? String(product.description || '')
+    : String(item.productDescription ?? (mediaType === 'video' ? 'Video lease license.' : ''));
+  const base = {
+    id: product?.id || '',
+    image,
+    mediaType,
     description,
-    price,
-    image: toAbsoluteImage(image),
-    mediaType: mediaType === 'video' || /\.mp4(\?|$)/i.test(image) ? 'video' : 'image'
+    originalFileName: product?.originalFileName
+  };
+
+  if (orderType === 'print') {
+    const printSize = String(entry?.printSize || '').trim().toLowerCase();
+    if (mediaType !== 'image') return { error: 'Videos cannot be printed.' };
+    const unitAmount = printUnitAmount(printSize, quantity);
+    if (!unitAmount) return { error: 'Print size is not available.' };
+    return {
+      quantity,
+      product: { ...base, sku: sku ? `${sku}-${printSize.toUpperCase()}` : '', title: `${baseTitle} (${printSize} print)`, price: unitAmount },
+      entry: { orderType, printSize, includeDigitalCopy: false, printUnitPrice: unitAmount }
+    };
+  }
+
+  const price = product
+    ? Number(product.price)
+    : (Number.isInteger(item.price) && item.price >= 100 ? item.price : DEFAULT_GALLERY_PRICE[mediaType]);
+  if (!Number.isInteger(price) || price < 100) return { error: 'One or more cart items are unavailable.' };
+  return {
+    quantity,
+    product: { ...base, sku, title: `${baseTitle} (${mediaType === 'video' ? 'video lease' : 'digital file'})`, price },
+    entry: { orderType, includeDigitalCopy: false }
   };
 }
 
@@ -1934,12 +2037,12 @@ app.post('/api/checkout', async (req, res) => {
 
 app.post('/api/checkout/preview', async (req, res) => {
   if (!stripe) return res.status(503).json({ error: 'Stripe is not configured yet.' });
-  const preview = resolvePreviewProduct(req.body?.preview);
-  if (!preview) return res.status(400).json({ error: 'Preview product is invalid.' });
+  const line = resolveCheckoutLine({ ...req.body, quantity: 1 });
+  if (line.error) return res.status(400).json({ error: line.error });
 
   const order = orderStore.createPendingOrder({
     kind: 'shop',
-    items: [buildOrderItem({ ...preview, id: '' }, 1, req.body?.preview || {})],
+    items: [buildOrderItem(line.product, 1, line.entry)],
     metadata: { preview: 'true' }
   });
 
@@ -1948,8 +2051,8 @@ app.post('/api/checkout/preview', async (req, res) => {
     session = await stripe.checkout.sessions.create({
       mode: 'payment',
       payment_method_types: ['card'],
-      line_items: [buildCheckoutLineItem(preview, 1)],
-      metadata: { orderId: order.id, previewSku: preview.sku || '', preview: 'true' },
+      line_items: [buildCheckoutLineItem(line.product, 1)],
+      metadata: { orderId: order.id, previewSku: line.product.sku || '', preview: 'true' },
       client_reference_id: order.id,
       success_url: `${origin}/?checkout=success`,
       cancel_url: `${origin}/?checkout=cancel`
@@ -1977,9 +2080,8 @@ app.post('/api/checkout/cart', async (req, res) => {
   const lineItems = [];
   const orderItems = [];
   for (const entry of incomingItems) {
-    const quantity = Math.max(1, Math.min(10, parseInt(entry?.quantity, 10) || 1));
-
     if (entry?.productId) {
+      const quantity = Math.max(1, Math.min(MAX_DIGITAL_QUANTITY, parseInt(entry?.quantity, 10) || 1));
       const product = products.find(item => item.id === entry.productId && item.published);
       if (!product) return res.status(404).json({ error: 'One or more cart items are unavailable.' });
       lineItems.push(buildCheckoutLineItem(product, quantity));
@@ -1988,10 +2090,10 @@ app.post('/api/checkout/cart', async (req, res) => {
     }
 
     if (entry?.preview) {
-      const preview = resolvePreviewProduct(entry.preview);
-      if (!preview) return res.status(400).json({ error: 'One or more preview items are invalid.' });
-      lineItems.push(buildCheckoutLineItem(preview, quantity));
-      orderItems.push(buildOrderItem({ ...preview, id: '' }, quantity, entry));
+      const line = resolveCheckoutLine(entry);
+      if (line.error) return res.status(400).json({ error: line.error });
+      lineItems.push(buildCheckoutLineItem(line.product, line.quantity));
+      orderItems.push(buildOrderItem(line.product, line.quantity, line.entry));
       continue;
     }
 

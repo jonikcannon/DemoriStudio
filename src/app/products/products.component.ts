@@ -47,6 +47,18 @@ export const PRINT_SIZE_OPTIONS: PrintSizeOption[] = [
   { size: '8x11', label: '8 x 11', unitPrice: 21.5, priceBreaks: [{ minQty: 1, unitPrice: 21.5 }, { minQty: 10, unitPrice: 20 }, { minQty: 25, unitPrice: 18 }, { minQty: 50, unitPrice: 16 }] }
 ];
 
+// Checkout caps (server/server.js enforces the same numbers).
+export const MAX_PRINT_QUANTITY = 100;
+export const MAX_DIGITAL_QUANTITY = 10;
+
+export function printUnitPriceFor(size: string, quantity: number): number {
+  const option = PRINT_SIZE_OPTIONS.find(entry => entry.size === size) || PRINT_SIZE_OPTIONS[3];
+  const tier = [...option.priceBreaks]
+    .sort((left, right) => right.minQty - left.minQty)
+    .find(entry => quantity >= entry.minQty);
+  return tier?.unitPrice || option.unitPrice;
+}
+
 export type ProductEditPayload = {
   id: string;
   title: string;
@@ -211,7 +223,7 @@ export class ProductsComponent implements OnChanges, AfterViewInit, OnDestroy {
   }
 
   setSelectedPrintQuantity(productId: string, value: number) {
-    this.selectedPrintQuantityByProduct[productId] = Math.max(1, Math.round(value || 1));
+    this.selectedPrintQuantityByProduct[productId] = Math.min(MAX_PRINT_QUANTITY, Math.max(1, Math.round(value || 1)));
   }
 
   getPrintUnitPrice(productId: string): number {
