@@ -20,7 +20,9 @@ type Work = { id?: string; image: string; title: string; type: string; size?: st
 // `description` is written by hand in storage/media/descriptions.json and
 // merged into the manifest at build time. Optional: undescribed media falls
 // back to the title, which the manifest always supplies.
-type GalleryItem = { category: string; title: string; image: string; mediaType: 'image' | 'video'; description?: string };
+// price (cents), productDescription and details are shop edits made from the
+// admin product editor; without them a gallery photo uses the defaults below.
+type GalleryItem = { category: string; title: string; image: string; mediaType: 'image' | 'video'; description?: string; price?: number; productDescription?: string; details?: string };
 type Inquiry = {
   id: string;
   name: string;
@@ -724,11 +726,11 @@ export class AppComponent implements OnInit {
         sku: this.buildSku('DMR', item.title, item.category, item.image),
         title: item.title,
         category: item.mediaType === 'video' ? `${item.category} video lease` : `${item.category} digital image`,
-        description: item.mediaType === 'video' ? 'Video lease license.' : '',
-        details: '',
+        description: item.productDescription ?? (item.mediaType === 'video' ? 'Video lease license.' : ''),
+        details: item.details || '',
         image: item.image,
         mediaType: item.mediaType,
-        price: item.mediaType === 'video' ? 100 : 20,
+        price: Number.isInteger(item.price) ? Math.round((item.price as number) / 100) : (item.mediaType === 'video' ? 100 : 20),
         checkoutEnabled: false
       }));
   }
@@ -2229,7 +2231,7 @@ export class AppComponent implements OnInit {
     }
   }
   // Edit form for a shop product in the admin "Published products" grid.
-  adminEdit: { id: string; title: string; category: string; galleryCategory: string; price: number; description: string; isUpload: boolean } | null = null;
+  adminEdit: { id: string; title: string; category: string; galleryCategory: string; price: number; description: string; isUpload: boolean; isGalleryOnly: boolean } | null = null;
   adminEditSaving = false;
   private readonly productTypes = ['Print', 'Digital download', 'Stock video', 'Fine art'];
 
@@ -2241,14 +2243,17 @@ export class AppComponent implements OnInit {
   }
 
   startAdminEdit(item: Product) {
+    const isGalleryOnly = !item.checkoutEnabled;
     this.adminEdit = {
       id: item.id,
       title: item.title,
       category: item.category,
-      galleryCategory: item.galleryCategory || '',
+      // A gallery photo's tab is its gallery folder; changing it moves the file.
+      galleryCategory: isGalleryOnly ? this.getGalleryCategoryByProductImage(item.image) : item.galleryCategory || '',
       price: item.price,
       description: item.description || '',
-      isUpload: !this.isGalleryImagePath(item.image)
+      isUpload: !this.isGalleryImagePath(item.image),
+      isGalleryOnly
     };
   }
 
@@ -2256,6 +2261,22 @@ export class AppComponent implements OnInit {
     const edit = this.adminEdit;
     if (!edit || this.adminEditSaving) return;
     this.adminEditSaving = true;
+    if (edit.isGalleryOnly) {
+      // Same path as the catalog's Edit details: it moves the file when the
+      // category changed, then saves the rest with the gallery entry.
+      const existing = this.products.find(product => product.id === edit.id);
+      await this.onSaveProductEdits({
+        id: edit.id,
+        title: edit.title.trim(),
+        category: edit.galleryCategory,
+        description: edit.description.trim(),
+        details: existing?.details || '',
+        price: Math.max(1, Math.round(Number(edit.price) || 1))
+      });
+      this.adminEditSaving = false;
+      this.adminEdit = null;
+      return;
+    }
     const saved = await this.saveProductChanges(edit.id, {
       title: edit.title.trim(),
       category: edit.category,
@@ -2324,6 +2345,8 @@ export class AppComponent implements OnInit {
     const existing = this.products.find(product => product.id === edit.id);
     const previousCategory = existing ? this.getGalleryCategoryByProductImage(existing.image) : '';
     const nextCategory = edit.category.trim();
+    // Where the photo lives after any move below; the move changes its path.
+    let currentImage = existing?.image || '';
 
     if (existing && previousCategory && nextCategory && previousCategory !== nextCategory && this.isGalleryImagePath(existing.image)) {
       try {
@@ -2347,10 +2370,11 @@ export class AppComponent implements OnInit {
 
         this.gallery = this.gallery.map(item => {
           if (this.getProductImageKey(item.image) !== oldImageKey) return item;
+          currentImage = nextRelativeImage || item.image;
           return {
             ...item,
             category: body.category || nextCategory,
-            image: nextRelativeImage || item.image
+            image: currentImage
           };
         });
 
@@ -2386,15 +2410,50 @@ export class AppComponent implements OnInit {
       return;
     }
 
-    this.productEdits[edit.id] = {
+    // A gallery photo with no product record: its shop details are stored
+    // with the gallery entry, at its post-move path.
+    if (!currentImage || !this.isGalleryImagePath(currentImage)) return;
+    await this.saveGalleryChanges(edit.id, currentImage, {
       title: edit.title,
-      category: edit.category,
-      description: edit.description,
+      productDescription: edit.description,
       details: edit.details,
-      price: Math.max(1, Math.round(edit.price || 20))
-    };
-    this.saveStoredProductEdits();
-    this.rebuildProducts();
+      price: Math.max(1, Math.round(edit.price || 20)) * 100
+    });
+  }
+
+  // Saves a gallery photo's shop details and applies them to the loaded
+  // gallery, which the catalog is rebuilt from.
+  private async saveGalleryChanges(productId: string, image: string, changes: Record<string, unknown>): Promise<boolean> {
+    try {
+      const response = await fetch(`${this.api}/admin/gallery/details`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.adminToken}` },
+        body: JSON.stringify({ image, ...changes })
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        await this.showNotice(body.error || 'Could not save this item.', 'Save failed');
+        return false;
+      }
+      const key = this.getProductImageKey(image);
+      this.gallery = this.gallery.map(item => {
+        if (this.getProductImageKey(item.image) !== key) return item;
+        const next: GalleryItem = { ...item };
+        for (const [field, value] of Object.entries(changes)) {
+          if (value === '' || value === null) delete (next as Record<string, unknown>)[field];
+          else (next as Record<string, unknown>)[field] = value;
+        }
+        return next;
+      });
+      // Older per-browser edits would be layered over the saved values.
+      delete this.productEdits[productId];
+      this.saveStoredProductEdits();
+      this.rebuildProducts();
+      return true;
+    } catch {
+      await this.showNotice('Network error while saving this item.', 'Save failed');
+      return false;
+    }
   }
 
   // PATCHes a shop product and swaps the saved copy into the catalog. Returns

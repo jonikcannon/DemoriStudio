@@ -72,6 +72,11 @@ const toItem = (folder, name) => {
   // Omitted rather than emitted empty, so the app can tell "no description
   // written" from "described as an empty string" and fall back to the title.
   if (described.description) item.description = described.description;
+  // Shop details set from the admin product editor (/api/admin/gallery/details).
+  // price is in cents; without one the app charges its standard price.
+  if (Number.isInteger(described.price)) item.price = described.price;
+  if (described.productDescription) item.productDescription = described.productDescription;
+  if (described.details) item.details = described.details;
   return item;
 };
 

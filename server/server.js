@@ -1727,43 +1727,110 @@ app.patch('/api/admin/gallery/category', auth, async (req, res) => {
 // products" grid. Scoped to assets/gallery/ images only -- a product with a
 // real backing record (checkoutEnabled) is edited through the catalog page's
 // full edit form instead, which does not call this route.
+// Writes fields onto a gallery photo's entry in descriptions.json and mirrors
+// them into the served manifest, so the change shows without a redeploy. The
+// bucket's descriptions.json is the source of truth: the manifest is rebuilt
+// from it on every deploy (scripts/generate-gallery-manifest.js), which is
+// what keeps these edits across restarts.
+async function updateGalleryEntry(image, fields) {
+  const parts = image.split('/');
+  const category = String(parts[2] || '').toLowerCase();
+  const fileName = decodeURIComponent(parts.slice(3).join('/'));
+  const descriptions = await readGalleryDescriptions();
+  const key = `${category}/${fileName}`;
+  // A photo moved to another category still has its entry under the old
+  // folder (the move does not re-key descriptions.json). The manifest reads the
+  // new key first, so starting that key empty would drop the photo's caption,
+  // its alt text, at the next deploy. Carry the old entry over: the bare
+  // filename key, else the one other folder's entry for this exact file.
+  const others = Object.keys(descriptions).filter(other => other !== key && other.endsWith(`/${fileName}`));
+  const inherited = descriptions[key] || descriptions[fileName] || (others.length === 1 ? descriptions[others[0]] : undefined);
+  const entry = { ...inherited };
+  for (const [field, value] of Object.entries(fields)) {
+    // An emptied optional field is removed rather than stored blank, so the
+    // app falls back to its default (no description, the standard price).
+    if (value === '' || value === null) delete entry[field];
+    else entry[field] = value;
+  }
+  descriptions[key] = entry;
+  await writeGalleryDescriptions(descriptions);
+
+  if (fs.existsSync(galleryManifestPath)) {
+    try {
+      const manifest = JSON.parse(fs.readFileSync(galleryManifestPath, 'utf8'));
+      if (Array.isArray(manifest)) {
+        const updated = manifest.map(item => {
+          if (toGalleryRelativeImage(item?.image) !== image) return item;
+          const next = { ...item };
+          for (const [field, value] of Object.entries(fields)) {
+            if (value === '' || value === null) delete next[field];
+            else next[field] = value;
+          }
+          return next;
+        });
+        fs.writeFileSync(galleryManifestPath, `${JSON.stringify(updated, null, 2)}\n`, 'utf8');
+      }
+    } catch (error) {
+      console.error('Failed to update gallery manifest after an edit:', error);
+    }
+  }
+}
+
+function parseGalleryImage(raw) {
+  const image = toGalleryRelativeImage(raw);
+  if (!image || !image.startsWith('assets/gallery/')) return '';
+  const parts = image.split('/');
+  if (parts.length < 4 || !decodeURIComponent(parts.slice(3).join('/'))) return '';
+  return image;
+}
+
 app.patch('/api/admin/gallery/title', auth, async (req, res) => {
-  const image = toGalleryRelativeImage(req.body?.image);
+  const image = parseGalleryImage(req.body?.image);
   const title = String(req.body?.title || '').trim();
   if (!image || !title) return res.status(400).json({ error: 'Image and title are required.' });
   if (title.length > 120) return res.status(400).json({ error: 'Title must be 120 characters or fewer.' });
-  if (!image.startsWith('assets/gallery/')) return res.status(400).json({ error: 'Only gallery images can be renamed.' });
-
-  const parts = image.split('/');
-  if (parts.length < 4) return res.status(400).json({ error: 'Image path is invalid.' });
-  const category = String(parts[2] || '').toLowerCase();
-  const fileName = decodeURIComponent(parts.slice(3).join('/'));
-  if (!fileName) return res.status(400).json({ error: 'Image path is invalid.' });
-
   try {
-    const descriptions = await readGalleryDescriptions();
-    const key = `${category}/${fileName}`;
-    descriptions[key] = { ...descriptions[key], title };
-    await writeGalleryDescriptions(descriptions);
-
-    if (fs.existsSync(galleryManifestPath)) {
-      try {
-        const manifest = JSON.parse(fs.readFileSync(galleryManifestPath, 'utf8'));
-        if (Array.isArray(manifest)) {
-          const updated = manifest.map(item => (
-            toGalleryRelativeImage(item?.image) === image ? { ...item, title } : item
-          ));
-          fs.writeFileSync(galleryManifestPath, `${JSON.stringify(updated, null, 2)}\n`, 'utf8');
-        }
-      } catch (error) {
-        console.error('Failed to update gallery manifest after rename:', error);
-      }
-    }
-
+    await updateGalleryEntry(image, { title });
     return res.json({ ok: true, title });
   } catch (error) {
     console.error('Gallery rename failed:', error);
     return res.status(500).json({ error: 'Could not rename this item.' });
+  }
+});
+
+// Shop details for a gallery photo that has no product record: its title, the
+// description and details shown on its catalog card, and its price. Only the
+// fields sent are changed. productDescription is kept apart from the photo's
+// caption (`description`), which is its alt text and viewer caption.
+app.patch('/api/admin/gallery/details', auth, async (req, res) => {
+  const image = parseGalleryImage(req.body?.image);
+  if (!image) return res.status(400).json({ error: 'Only gallery items can be edited here.' });
+  const body = req.body || {};
+  const fields = {};
+  if (body.title !== undefined) {
+    const title = String(body.title).trim();
+    if (!title || title.length > 120) return res.status(400).json({ error: 'Title must be 1 to 120 characters.' });
+    fields.title = title;
+  }
+  if (body.price !== undefined) {
+    if (body.price !== null && (!Number.isInteger(body.price) || body.price < 100 || body.price > 10000000)) {
+      return res.status(400).json({ error: 'Price must be at least $1.' });
+    }
+    fields.price = body.price;
+  }
+  for (const field of ['productDescription', 'details']) {
+    if (body[field] === undefined) continue;
+    const value = String(body[field] ?? '').trim();
+    if (value.length > 5000) return res.status(400).json({ error: 'That text is too long.' });
+    fields[field] = value;
+  }
+  if (!Object.keys(fields).length) return res.status(400).json({ error: 'Nothing to change.' });
+  try {
+    await updateGalleryEntry(image, fields);
+    return res.json({ ok: true, image, ...fields });
+  } catch (error) {
+    console.error('Gallery details edit failed:', error);
+    return res.status(500).json({ error: 'Could not save this item.' });
   }
 });
 
