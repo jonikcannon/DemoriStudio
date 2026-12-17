@@ -34,7 +34,9 @@ type ShippingOption = Option & { calculated?: boolean };
 // listing, not on the shipping profile, so the form fills them in from here.
 // The first preset is what every new listing starts with.
 const PACKAGE_PRESETS = [
-  { name: 'Standard box', weight: 16, weightUnit: 'oz', length: 10, width: 8, height: 6, dimensionsUnit: 'in' }
+  { name: 'Standard box', weight: 16, weightUnit: 'oz', length: 10, width: 8, height: 6, dimensionsUnit: 'in' },
+  { name: 'Medium box', weight: 32, weightUnit: 'oz', length: 12, width: 10, height: 8, dimensionsUnit: 'in' },
+  { name: 'Large box', weight: 48, weightUnit: 'oz', length: 16, width: 12, height: 10, dimensionsUnit: 'in' }
 ] as const;
 type PackagePreset = typeof PACKAGE_PRESETS[number];
 type Category = { id: number; path: string };
