@@ -60,7 +60,7 @@ export const defaultSiteContent: SiteContent = {
     brand: 'Demori Studios',
     title: 'Demori Studios',
     description: 'A thoughtful visual studio for people, places, and stories.',
-    contactEmail: 'hello@example.com',
+    contactEmail: 'support@demori-studios.com',
     footerText: 'All rights reserved.',
     logo: '',
     socialLinks: []
@@ -109,5 +109,5 @@ export const defaultSiteContent: SiteContent = {
     { title: 'Fairview Community Center', url: 'https://fairviewcommunitycenter.com', image: 'assets/websites/fairview-community-center.jpg' }
   ],
   theme: { primary: '#26362e', background: '#f4f2ec', text: '#1f211d' },
-  contact: { eyebrow: "Let's make something", heading: "Have a story in mind? Let's talk.", email: 'hello@example.com' }
+  contact: { eyebrow: "Let's make something", heading: "Have a story in mind? Let's talk.", email: 'support@demori-studios.com' }
 };

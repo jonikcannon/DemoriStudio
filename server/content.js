@@ -12,7 +12,7 @@ const defaults = {
     brand: 'Demori Studios',
     title: 'Demori Studios',
     description: 'A thoughtful visual studio for people, places, and stories.',
-    contactEmail: 'hello@example.com',
+    contactEmail: 'support@demori-studios.com',
     footerText: 'All rights reserved.',
     logo: '',
     socialLinks: []
@@ -73,7 +73,7 @@ const defaults = {
   contact: {
     eyebrow: "Let's make something",
     heading: "Have a story in mind? Let's talk.",
-    email: 'hello@example.com'
+    email: 'support@demori-studios.com'
   }
 };
 
