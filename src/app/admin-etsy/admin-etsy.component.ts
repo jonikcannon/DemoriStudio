@@ -29,6 +29,14 @@ fetch('/api/v1/design-service/design/'+m[1],{headers:{Accept:'application/json'}
 type EtsyStatus = { configured: boolean; connected: boolean; connectedAt: string | null; redirectUri: string; printInboxPath: string };
 type Option = { id: number; label: string };
 type ShippingOption = Option & { calculated?: boolean };
+
+// Package presets for the listing's weight and size. Etsy keeps these on each
+// listing, not on the shipping profile, so the form fills them in from here.
+// The first preset is what every new listing starts with.
+const PACKAGE_PRESETS = [
+  { name: 'Standard box', weight: 16, weightUnit: 'oz', length: 10, width: 8, height: 6, dimensionsUnit: 'in' }
+] as const;
+type PackagePreset = typeof PACKAGE_PRESETS[number];
 type Category = { id: number; path: string };
 type EtsyOptions = {
   shippingProfiles: ShippingOption[];
@@ -240,12 +248,12 @@ export class AdminEtsyComponent implements OnChanges, OnDestroy {
       quantity: 999,
       tags: '',
       materials: '',
-      weight: null as number | null,
-      weightUnit: 'oz',
-      length: null as number | null,
-      width: null as number | null,
-      height: null as number | null,
-      dimensionsUnit: 'in',
+      weight: PACKAGE_PRESETS[0].weight as number | null,
+      weightUnit: PACKAGE_PRESETS[0].weightUnit as string,
+      length: PACKAGE_PRESETS[0].length as number | null,
+      width: PACKAGE_PRESETS[0].width as number | null,
+      height: PACKAGE_PRESETS[0].height as number | null,
+      dimensionsUnit: PACKAGE_PRESETS[0].dimensionsUnit as string,
       shippingProfileId: null as number | null,
       processingProfileId: null as number | null,
       returnPolicyId: null as number | null,
@@ -418,6 +426,25 @@ export class AdminEtsyComponent implements OnChanges, OnDestroy {
     this.photos.unshift(photo);
   }
 
+  readonly packagePresets = PACKAGE_PRESETS;
+
+  // The preset whose numbers the form currently holds, or '' once any of them
+  // has been changed by hand.
+  get packagePreset(): string {
+    const l = this.listing;
+    const match = PACKAGE_PRESETS.find(preset =>
+      preset.weight === l.weight && preset.weightUnit === l.weightUnit && preset.length === l.length &&
+      preset.width === l.width && preset.height === l.height && preset.dimensionsUnit === l.dimensionsUnit);
+    return match?.name || '';
+  }
+
+  applyPackagePreset(name: string) {
+    const preset: PackagePreset | undefined = PACKAGE_PRESETS.find(entry => entry.name === name);
+    if (!preset) return;
+    const { weight, weightUnit, length, width, height, dimensionsUnit } = preset;
+    this.listing = { ...this.listing, weight, weightUnit, length, width, height, dimensionsUnit };
+  }
+
   // Etsy refuses a listing on a calculated shipping profile without them.
   get needsPackageSize(): boolean {
     const profile = this.options?.shippingProfiles.find(option => option.id === this.listing.shippingProfileId);
@@ -475,8 +502,9 @@ export class AdminEtsyComponent implements OnChanges, OnDestroy {
     this.categoryResults = [];
     this.categoryGuesses = [];
     this.categoryGuessed = false;
-    const { shippingProfileId, processingProfileId, returnPolicyId, weightUnit, dimensionsUnit, colors } = this.listing;
-    this.listing = { ...this.emptyListing(), shippingProfileId, processingProfileId, returnPolicyId, weightUnit, dimensionsUnit, colors };
+    // The package goes back to the default preset, like everything per-item.
+    const { shippingProfileId, processingProfileId, returnPolicyId, colors } = this.listing;
+    this.listing = { ...this.emptyListing(), shippingProfileId, processingProfileId, returnPolicyId, colors };
     this.releasePhotos(this.photos);
     this.photos = [];
     this.imported = null;

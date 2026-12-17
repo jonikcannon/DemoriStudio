@@ -132,6 +132,12 @@
       </div>
 
       <div class="etsy-package">
+        <label>Package
+          <select [ngModel]="packagePreset" (ngModelChange)="applyPackagePreset($event)" name="packagePreset">
+            <option *ngFor="let preset of packagePresets" [ngValue]="preset.name">{{ preset.name }} ({{ preset.weight }} {{ preset.weightUnit }}, {{ preset.length }} × {{ preset.width }} × {{ preset.height }} {{ preset.dimensionsUnit }})</option>
+            <option [ngValue]="''" disabled>Custom</option>
+          </select>
+        </label>
         <label>Weight <span class="etsy-optional">{{ needsPackageSize ? 'required by this shipping profile' : 'optional' }}</span>
           <span class="etsy-measure">
             <input [(ngModel)]="listing.weight" name="weight" type="number" min="0" step="any" [required]="needsPackageSize">
