@@ -22,7 +22,13 @@
     <div class="hero-image"><video [src]="heroVideo" [poster]="heroPoster" [muted]="true" autoplay loop playsinline disablepictureinpicture [attr.aria-label]="heroVideoLabel"></video><div class="hero-stamp">EST. 2014<br><b>✦</b><br>NEW YORK · BEYOND</div></div>
   </section>
 
-  <section class="statement" *ngIf="activeSection === 'home'"><p class="eyebrow">{{ content.statement.eyebrow }}</p><h2>{{ content.statement.heading }}</h2><div class="statement-note">{{ content.statement.copy }}<span>↘</span></div></section>
+  <section class="statement" *ngIf="activeSection === 'home'">
+    <div class="statement-intro"><p class="eyebrow">{{ content.statement.eyebrow }}</p><h2>{{ content.statement.heading }}</h2><div class="statement-note">{{ content.statement.copy }}<span>↘</span></div></div>
+    <!-- No src until it scrolls into view (see statementVideoRef): the file is
+         ~35 MB and sits below the fold. [muted] binds the property, as on the
+         hero video above. -->
+    <div class="statement-video"><video #statementVideo [poster]="statementVideoPoster" [muted]="true" loop playsinline disablepictureinpicture preload="none" [attr.aria-label]="statementVideoLabel"></video></div>
+  </section>
 
   <app-home-highlights *ngIf="activeSection === 'home'"
     [services]="services"

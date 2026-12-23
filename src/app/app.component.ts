@@ -74,7 +74,7 @@ export class AppComponent implements OnInit {
   // media but is skipped by the manifest: buildManifest() only walks the
   // folders in CATEGORIES, so the hero never becomes a gallery item or a
   // product.
-  private readonly defaultHeroVideo = mediaUrl('assets/gallery/hero/aruba-views-from-above-and-under-water.mp4');
+  private readonly defaultHeroVideo = mediaUrl('assets/gallery/hero/hero-surf-rocky-shoreline.mp4');
   // Bundled rather than put in the bucket: watermark-media.js stamps every
   // image under assets/gallery/ regardless of folder, and a watermarked poster
   // flashing before an unwatermarked video looks like a bug.
@@ -85,7 +85,7 @@ export class AppComponent implements OnInit {
   get heroVideo(): string { return this.content.hero.video ? mediaUrl(this.content.hero.video) : this.defaultHeroVideo; }
   get heroPoster(): string { return this.content.hero.poster ? mediaUrl(this.content.hero.poster) : this.defaultHeroPoster; }
   get heroVideoLabel(): string {
-    return this.content.hero.video ? 'Background video' : 'Aruba from above and under water: drone footage of the coast at sunset, then reef fish over the sea floor';
+    return this.content.hero.video ? 'Background video' : 'Aerial drone footage: surf breaking over a rocky shoreline';
   }
   activeSection: SiteSection = 'home';
   readonly navKeys: NavKey[] = ['catalog', 'services', 'booking', 'about', 'shop'];
@@ -141,6 +141,34 @@ export class AppComponent implements OnInit {
   private readonly galleryPrefetchSize = 4;
   private readonly prefetchedMediaKeys = new Set<string>();
   @ViewChild('viewerVideo') viewerVideo?: ElementRef<HTMLVideoElement>;
+
+  // Aruba reel in the home statement section. It lives in R2 next to the hero
+  // video (assets/gallery/hero/ is skipped by the manifest, so it never becomes
+  // a catalog item). The section comes and goes with *ngIf, so the observer is
+  // re-armed each time the element appears.
+  private readonly statementVideoSrc = mediaUrl('assets/gallery/hero/aruba-views-from-above-and-under-water.mp4');
+  readonly statementVideoPoster = 'assets/statement-video-poster.jpg';
+  readonly statementVideoLabel = 'Aruba from above and under water: drone footage of the coast at sunset, then reef fish over the sea floor';
+  private statementVideoObserver?: IntersectionObserver;
+  @ViewChild('statementVideo') set statementVideoRef(ref: ElementRef<HTMLVideoElement> | undefined) {
+    this.statementVideoObserver?.disconnect();
+    this.statementVideoObserver = undefined;
+    const video = ref?.nativeElement;
+    if (!video || typeof IntersectionObserver === 'undefined') return;
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    this.statementVideoObserver = new IntersectionObserver(entries => {
+      const visible = entries.some(entry => entry.isIntersecting);
+      if (visible && !video.getAttribute('src')) video.src = this.statementVideoSrc;
+      if (reducedMotion) {
+        // Leave it on the poster, with controls to play it on purpose.
+        video.controls = true;
+        return;
+      }
+      if (visible) video.play().catch(() => { video.controls = true; });
+      else video.pause();
+    }, { rootMargin: '200px 0px' });
+    this.statementVideoObserver.observe(video);
+  }
   private readonly api = getApiBaseUrl();
   private readonly productEditsStorageKey = 'demori_product_edits';
   private readonly hiddenProductImagesStorageKey = 'demori_hidden_product_images';
