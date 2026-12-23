@@ -74,7 +74,7 @@ export class AppComponent implements OnInit {
   // media but is skipped by the manifest: buildManifest() only walks the
   // folders in CATEGORIES, so the hero never becomes a gallery item or a
   // product.
-  private readonly defaultHeroVideo = mediaUrl('assets/gallery/hero/hero-surf-rocky-shoreline.mp4');
+  private readonly defaultHeroVideo = mediaUrl('assets/gallery/hero/aruba-views-from-above-and-under-water.mp4');
   // Bundled rather than put in the bucket: watermark-media.js stamps every
   // image under assets/gallery/ regardless of folder, and a watermarked poster
   // flashing before an unwatermarked video looks like a bug.
@@ -85,7 +85,7 @@ export class AppComponent implements OnInit {
   get heroVideo(): string { return this.content.hero.video ? mediaUrl(this.content.hero.video) : this.defaultHeroVideo; }
   get heroPoster(): string { return this.content.hero.poster ? mediaUrl(this.content.hero.poster) : this.defaultHeroPoster; }
   get heroVideoLabel(): string {
-    return this.content.hero.video ? 'Background video' : 'Aerial drone footage: surf breaking over a rocky shoreline';
+    return this.content.hero.video ? 'Background video' : 'Aruba from above and under water: drone footage of the coast at sunset, then reef fish over the sea floor';
   }
   activeSection: SiteSection = 'home';
   readonly navKeys: NavKey[] = ['catalog', 'services', 'booking', 'about', 'shop'];
